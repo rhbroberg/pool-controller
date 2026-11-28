@@ -159,7 +159,7 @@ export function model() {
  * writing its own
  **/
 var defaultRange = async () => {
-    const first = await Event.findOne({ eventType: 'info' }).sort({ timestamp: 1 }).select({ timestamp: 1 }).lean();
+    const first = await Event.findOne({ eventType: 'info' }).sort({ timestamp: 1 }).hint('eventType_timestamp').select({ timestamp: 1 }).lean();
     const from = first ? first.timestamp : SIMULATED_FROM;
     return { from, to: new Date(Math.min(Date.now(), SIMULATED_FROM.getTime())) };
 };
@@ -177,7 +177,7 @@ export async function getModel() {
 var stateBefore = async (from: Date) => {
     const last = async (eventType: string, name: string) => {
         const doc = await Event.findOne({ eventType, 'status.name': name, timestamp: { $lt: from } })
-            .sort({ timestamp: -1 }).select({ status: 1 }).lean();
+            .sort({ timestamp: -1 }).hint('eventType_statusName_timestamp').select({ status: 1 }).lean();
         const entry = doc && doc.status.find((each: { name: string; value?: unknown }) => each.name === name);
         return entry && typeof entry.value === 'number' ? entry.value : undefined;
     };

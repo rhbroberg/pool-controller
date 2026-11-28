@@ -118,7 +118,7 @@ var stateBefore = async (from: any) => {
     // only stored events: an hourly summary can reach past from, into what is being reprocessed
     const last = async (eventType: any, name: any) => {
         const doc = await Event.findOne({ eventType, 'status.name': name, timestamp: { $lt: from } })
-            .sort({ timestamp: -1 }).select({ status: 1 }).lean();
+            .sort({ timestamp: -1 }).hint('eventType_statusName_timestamp').select({ status: 1 }).lean();
         const entry = doc && doc.status.find((each: any) => each.name === name);
         return entry && typeof entry.value === 'number' ? entry.value : undefined;
     };

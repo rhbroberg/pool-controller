@@ -247,17 +247,27 @@ var listen = ((filename: any, cb: any) => {
     }, FRAME_INTERVAL_MS);
 });
 
+// REST queues many identical copies for USB keep-alive; each would XOR-toggle here. Treat a
+// burst of the same frame as one held-key press, like the real panel once it sees it.
+var pendingControlKey: string | undefined;
+
 var writeEvent = ((message: any) => {
     const [sent] = framesIn(Buffer.from(message));
     if (!sent) {
         logger.warn('simulator received bytes that hold no frame');
         return;
     }
+    const key = sent.frame.toString('hex');
+    if (pendingControlKey === key) {
+        return;
+    }
+    pendingControlKey = key;
     const control = new ControlEvent(sent.frame);
     const pressed = control.enabledSwitches();
     logger.debug('simulator received control event:', pressed.join(', '));
 
     setTimeout(() => {
+        pendingControlKey = undefined;
         const keys = pressed.filter((name: any) => panelKeyLabels[name]);
         if (keys.length > 0 && displayTemplate) {
             echoUntil = Date.now() + KEY_ECHO_MS;

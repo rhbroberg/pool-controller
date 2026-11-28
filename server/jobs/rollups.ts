@@ -48,8 +48,8 @@ var run = async (context: { data: Record<string, any>; save: (c: Record<string, 
     }
     // days start at a different time in the new zone, so every daily rollup is redone
     if (data.timeZone && data.timeZone !== timeZone) {
-        await Rollup.deleteMany({ res: rollups.DAY });
-        const firstHour = await Rollup.findOne({ res: rollups.HOUR }).sort({ start: 1 }).select({ start: 1 }).lean();
+        await Rollup.deleteMany({ res: rollups.DAY }).hint('res_start');
+        const firstHour = await Rollup.findOne({ res: rollups.HOUR }).sort({ start: 1 }).hint('res_start').select({ start: 1 }).lean();
         const first = Math.min(firstHour ? firstHour.start.getTime() : hour, typeof oldest === 'number' ? oldest : hour);
         day = tz.startOfDay(first, timeZone);
         notes.push(`redoing daily rollups for ${timeZone}`);

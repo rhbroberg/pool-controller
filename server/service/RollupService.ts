@@ -207,13 +207,14 @@ var derive = (name: any, initials: any, eventsByName: any) => {
 var rawValueBefore = async (name: any, ms: any) => {
     const doc = await Event.findOne({ eventType: eventTypeOf(name), 'status.name': name, timestamp: { $lt: new Date(ms) } })
         .sort({ timestamp: -1 })
+        .hint('eventType_statusName_timestamp')
         .select({ timestamp: 1, status: 1 })
         .lean();
     if (doc) {
         const entry = doc.status.find((reading: any) => reading.name === name);
         return { t: doc.timestamp.getTime(), v: entry && typeof entry.value === 'number' ? entry.value : null };
     }
-    const rollup = await Rollup.findOne({ name, res: HOUR, start: { $lt: new Date(ms) } }).sort({ start: -1 }).lean();
+    const rollup = await Rollup.findOne({ name, res: HOUR, start: { $lt: new Date(ms) } }).sort({ start: -1 }).hint('name_res_start').lean();
     return rollup && typeof rollup.last === 'number' && rollup.end
         ? { t: Math.min(new Date(rollup.end).getTime(), ms), v: rollup.last }
         : undefined;
@@ -227,6 +228,7 @@ var rawEvents = async (names: any, from: any, to: any) => {
     const types = unique(names.map(eventTypeOf));
     const docs = await Event.find({ eventType: { $in: types }, 'status.name': { $in: names }, timestamp: { $gte: new Date(from), $lt: new Date(to) } })
         .sort({ timestamp: 1 })
+        .hint('eventType_statusName_timestamp')
         .select({ timestamp: 1, status: 1 })
         .lean();
     for (const doc of docs) {
@@ -279,7 +281,12 @@ var bucketsFromRaw = async (names: any, edges: any, until = Date.now()) => {
  * the oldest info or status event still kept, in milliseconds
  **/
 var oldestRaw = async () => {
-    const doc = await Event.findOne({ eventType: { $in: ['info', 'status'] } }).sort({ timestamp: 1 }).select({ timestamp: 1 }).lean();
+    // not the reading index: without a name it is ordered by reading, so the oldest event would walk every one
+    const doc = await Event.findOne({ eventType: { $in: ['info', 'status'] } })
+        .sort({ timestamp: 1 })
+        .hint('eventType_timestamp')
+        .select({ timestamp: 1 })
+        .lean();
     return doc ? doc.timestamp.getTime() : undefined;
 };
 
@@ -301,7 +308,7 @@ var docsFor = (res: any, bucketsByName: Record<string, any[]>) => {
  * replaces the stored buckets of `res` between from and to
  **/
 var store = async (res: any, from: any, to: any, bucketsByName: any) => {
-    await Rollup.deleteMany({ res, name: { $in: Object.keys(bucketsByName) }, start: { $gte: new Date(from), $lt: new Date(to) } });
+    await Rollup.deleteMany({ res, name: { $in: Object.keys(bucketsByName) }, start: { $gte: new Date(from), $lt: new Date(to) } }).hint('name_res_start');
     const docs = docsFor(res, bucketsByName);
     if (docs.length > 0) {
         await Rollup.insertMany(docs, { ordered: false });
@@ -314,6 +321,7 @@ var store = async (res: any, from: any, to: any, bucketsByName: any) => {
  **/
 var stored = (name: any, res: any, from: any, to: any) => Rollup.find({ name, res, start: { $gte: new Date(from), $lt: new Date(to) } })
     .sort({ start: 1 })
+    .hint('name_res_start')
     .lean();
 
 /**

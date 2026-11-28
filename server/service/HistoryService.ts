@@ -43,7 +43,8 @@ var chooseResolution = (spanMs: any, maxPoints: any, requested = 0) => {
 
 var pointAt = (reading: any) => (reading ? { t: new Date(reading.t), v: reading.v } : null);
 
-var countRaw = (name: any, from: any, to: any) => Event.countDocuments({ eventType: rollups.eventTypeOf(name), 'status.name': name, timestamp: { $gte: from, $lt: to } });
+var countRaw = (name: any, from: any, to: any) => Event.countDocuments({ eventType: rollups.eventTypeOf(name), 'status.name': name, timestamp: { $gte: from, $lt: to } })
+    .hint('eventType_statusName_timestamp');
 
 // every reading as recorded, which is what a short window gets
 var rawSeries = async (name: any, from: any, to: any) => {
@@ -61,6 +62,7 @@ var rawSeries = async (name: any, from: any, to: any) => {
         rollups.rawValueBefore(name, from.getTime()),
         Event.find({ eventType: rollups.eventTypeOf(name), 'status.name': name, timestamp: { $gte: from, $lt: to } })
             .sort({ timestamp: 1 })
+            .hint('eventType_statusName_timestamp')
             .select({ timestamp: 1, status: 1 })
             .lean()
     ]);
@@ -148,7 +150,7 @@ var seriesFor = async (name: any, from: any, to: any, maxPoints: any, resolution
 };
 
 var earliestReading = async (oldestRaw: any) => {
-    const first = await Rollup.findOne({ res: rollups.HOUR }).sort({ start: 1 }).select({ start: 1 }).lean();
+    const first = await Rollup.findOne({ res: rollups.HOUR }).sort({ start: 1 }).hint('res_start').select({ start: 1 }).lean();
     const candidates = [oldestRaw, first ? first.start.getTime() : undefined].filter((ms) => typeof ms === 'number');
     return candidates.length ? new Date(Math.min(...candidates)) : null;
 };
@@ -238,7 +240,7 @@ var graphableRollupDays = (name: string, from?: any, to?: any, limit?: number) =
         { $match: { known: 1, running: 1 } },
         { $sort: { _id: 1 } },
         ...(limit ? [{ $limit: limit }] : [] as any[])
-    ]);
+    ]).hint('name_res_start');
 };
 
 var remember = (counts: any, key: any, readings: any) => {
@@ -294,8 +296,8 @@ var graphableEventDays = async (name: any, from: any, to: any, timeZone: any, fi
 
 var earliestRecorded = async (names: any, timeZone: any) => {
     const [firstDay, firstRaw] = await Promise.all([
-        Rollup.findOne({ name: { $in: names }, res: rollups.DAY, count: { $gt: 0 } }).sort({ start: 1 }).select({ start: 1 }).lean(),
-        Event.findOne({ eventType: 'info', 'status.name': { $in: names } }).sort({ timestamp: 1 }).select({ timestamp: 1 }).lean()
+        Rollup.findOne({ name: { $in: names }, res: rollups.DAY, count: { $gt: 0 } }).sort({ start: 1 }).hint('name_res_start').select({ start: 1 }).lean(),
+        Event.findOne({ eventType: 'info', 'status.name': { $in: names } }).sort({ timestamp: 1 }).hint('eventType_statusName_timestamp').select({ timestamp: 1 }).lean()
     ]);
     const firsts = [firstDay ? firstDay.start.getTime() : undefined, firstRaw ? firstRaw.timestamp.getTime() : undefined].filter((ms) => typeof ms === 'number');
     return firsts.length ? tz.dayKey(Math.min(...firsts), timeZone) : null;
@@ -314,9 +316,14 @@ var earliestGraphable = async (names: any, timeZone: any, dayWatermark: any) => 
             consider(tz.dayKey(days[0]._id.getTime(), timeZone));
             continue;
         }
-        const hasRollups = await Rollup.exists({ name, res: rollups.DAY });
+        const hasRollups = await Rollup.exists({ name, res: rollups.DAY }).hint('name_res_start');
         const from = hasRollups && typeof dayWatermark === 'number' ? dayWatermark : 0;
-        if (from === 0 && !await Event.exists({ 'status.name': { $in: [name, PUMP_FOR_TEMPERATURE[name]] } })) {
+        const pump = PUMP_FOR_TEMPERATURE[name];
+        // eventType keeps this on the reading index; a name alone would walk every reading
+        if (from === 0 && !await Event.exists({
+            eventType: { $in: [rollups.eventTypeOf(name), rollups.eventTypeOf(pump)] },
+            'status.name': { $in: [name, pump] }
+        }).hint('eventType_statusName_timestamp')) {
             continue;
         }
         const counts = await graphableEventDays(name, from, Date.now(), timeZone, true);
@@ -359,7 +366,7 @@ export async function getAvailability(fromText: any, toText: any, names: any) {
         const days = await Rollup.aggregate([
             { $match: { name: { $in: recorded }, res: rollups.DAY, start: { $gte: new Date(start), $lt: new Date(storedUntil) }, count: { $gt: 0 } } },
             { $group: { _id: '$start', readings: { $sum: '$count' } } }
-        ]);
+        ]).hint('name_res_start');
         for (const day of days) {
             remember(counts, tz.dayKey(day._id.getTime(), timeZone), day.readings);
         }
@@ -377,6 +384,7 @@ export async function getAvailability(fromText: any, toText: any, names: any) {
     const rawFrom = Math.max(storedUntil, start);
     if (rawFrom < end && recorded.length) {
         const docs = await Event.find({ eventType: 'info', 'status.name': { $in: recorded }, timestamp: { $gte: new Date(rawFrom), $lt: to } })
+            .hint('eventType_statusName_timestamp')
             .select({ timestamp: 1, status: 1 })
             .lean();
         for (const doc of docs) {

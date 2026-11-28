@@ -24,6 +24,9 @@ const RollupSchema = new mongoose.Schema({
 
 // every history and availability query is a range of one name at one resolution
 RollupSchema.index({ name: 1, res: 1, start: 1 }, { name: 'name_res_start', unique: true });
+// the oldest bucket of one resolution, whichever reading it belongs to. name_res_start cannot
+// serve this: res is not its first field, so the lookup would read every stored bucket
+RollupSchema.index({ res: 1, start: 1 }, { name: 'res_start' });
 
 const Rollup = mongoose.model('rollups', RollupSchema);
 

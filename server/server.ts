@@ -171,8 +171,13 @@ var saveStatus = (switchesEnabled: any, buf: any, category: string, timestamp: a
 
     return dbStatusEvent.save().then((doc: any) => {
         logger.trace('saved ', doc);
-        // open Event Log views tail this the same way buttons follow readings
-        liveService.event(eventLogService.entryOf(doc));
+        // open Event Log views tail this the same way buttons follow readings; never let a
+        // push failure withhold the readings that GET /status and live updates wait on
+        try {
+            liveService.event(eventLogService.entryOf(doc));
+        } catch (e: any) {
+            logger.warn(`could not push event-log row: ${e}`);
+        }
     }, (e: any) => {
         logger.error(`failed saving ${category} Event: ${e}`);
     });

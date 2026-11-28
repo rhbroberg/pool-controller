@@ -36,7 +36,7 @@ export async function getDeviceState(requestedId: any) {
     var examples: any = {};
     var current;
 
-    current = await Event.findOne({ 'eventType': 'status', 'status': { $elemMatch: { 'name': deviceId } } }).sort({ timestamp: -1 });
+    current = await Event.findOne({ 'eventType': 'status', 'status': { $elemMatch: { 'name': deviceId } } }).sort({ timestamp: -1 }).hint('eventType_statusName_timestamp');
     if (!current) {
         return;
     }
@@ -44,7 +44,7 @@ export async function getDeviceState(requestedId: any) {
     const deviceCurrent = current.status.find((mystatus: any) => { return mystatus.name === deviceId; });
     const deviceCurrentValue = deviceCurrent ? deviceCurrent.value : 0;
 
-    const lastChanged = await Event.findOne({ 'eventType': 'status', 'status': { $elemMatch: { 'name': deviceId, 'value': deviceCurrentValue ? 0 : 1 } } }).sort({ timestamp: -1 });
+    const lastChanged = await Event.findOne({ 'eventType': 'status', 'status': { $elemMatch: { 'name': deviceId, 'value': deviceCurrentValue ? 0 : 1 } } }).sort({ timestamp: -1 }).hint('eventType_statusName_timestamp');
     if (lastChanged) {
         const devicePrevious = lastChanged.status.find((mystatus: any) => { return mystatus.name === deviceId; });
         examples['application/json'] = {
@@ -80,7 +80,7 @@ export async function getDevices(skip: any, limit: any) { // eslint-disable-line
     var examples: any = {};
     var indicators = [] as any[];
 
-    const doc = await Event.findOne({ 'eventType': 'status' }).sort({ timestamp: -1 });
+    const doc = await Event.findOne({ 'eventType': 'status' }).sort({ timestamp: -1 }).hint('eventType_timestamp');
     if (doc) {
         logger.trace('found most recent status', doc);
         doc.status.forEach(function(indicator: any) {

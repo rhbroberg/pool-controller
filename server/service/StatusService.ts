@@ -13,6 +13,7 @@ const infoNames = ['ambient', 'pool temp', 'spa temp', 'salt', 'heater1 mode'];
 var latestInfo = async (name: string) => {
     const doc = await Event.findOne({ eventType: 'info', status: { $elemMatch: { name: name } } })
         .sort({ timestamp: -1 })
+        .hint('eventType_statusName_timestamp')
         .lean();
     if (!doc) {
         return undefined;
@@ -29,6 +30,7 @@ var latestInfo = async (name: string) => {
 var latestSwitches = async () => {
     const doc = await Event.findOne({ eventType: 'status' })
         .sort({ timestamp: -1 })
+        .hint('eventType_timestamp')
         .lean();
     if (!doc || !doc.raw) {
         return [];
@@ -61,10 +63,12 @@ var latestReasons = async (switches: any[]) => {
     }
     const wentOn = await Event.findOne({ eventType: 'status', status: { $elemMatch: { name: 'check system', value: 1 } } })
         .sort({ timestamp: -1 })
+        .hint('eventType_statusName_timestamp')
         .select({ timestamp: 1 })
         .lean();
     const docs = await Event.find({ eventType: 'info', 'status.name': CHECK_SYSTEM_REASON, timestamp: { $gte: wentOn ? wentOn.timestamp : new Date(0) } })
         .sort({ timestamp: 1 })
+        .hint('eventType_statusName_timestamp')
         .select({ timestamp: 1, message: 1 })
         .lean();
     const reasons = [...new Set(docs.map((doc: any) => doc.message).filter((message: any) => message))];

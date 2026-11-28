@@ -78,6 +78,23 @@ var generate = (now: any) => {
 
 var plan = (explained: any) => JSON.stringify(explained.queryPlanner ? explained.queryPlanner.winningPlan : explained);
 
+var indexNames = (node: any, found: string[] = []) => {
+    if (!node || typeof node !== 'object') {
+        return found;
+    }
+    if (typeof node.indexName === 'string') {
+        found.push(node.indexName);
+    }
+    for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+            value.forEach((each) => indexNames(each, found));
+        } else {
+            indexNames(value, found);
+        }
+    }
+    return found;
+};
+
 describe('long history', () => {
     let server: any;
     let api: any;
@@ -345,27 +362,40 @@ describe('long history', () => {
             const names = (await db.collection('events').indexes()).map((index: any) => index.name).sort();
             assert.deepEqual(names, ['_id_', 'eventType_statusName_timestamp', 'eventType_timestamp', 'timestamp', 'user_timestamp']);
             const rollupIndexes = (await db.collection('rollups').indexes()).map((index: any) => index.name).sort();
-            assert.deepEqual(rollupIndexes, ['_id_', 'name_res_start']);
+            assert.deepEqual(rollupIndexes, ['_id_', 'name_res_start', 'res_start']);
         });
 
-        it('answers every history query from an index', async () => {
+        it('answers every history query from the index that bounds it', async () => {
             const from = new Date(now - 30 * DAY_MS);
             const to = new Date(now);
             const events = db.collection('events');
-            const plans = {
-                'one reading over a window': await events.find({ eventType: 'info', 'status.name': 'pool temp', timestamp: { $gte: from, $lt: to } }).sort({ timestamp: 1 }).explain(),
-                'the value before a window': await events.find({ eventType: 'status', 'status.name': 'filter', timestamp: { $lt: from } }).sort({ timestamp: -1 }).limit(1).explain(),
-                'several readings for rollups': await events.find({ eventType: { $in: ['info', 'status'] }, 'status.name': { $in: ['pool temp', 'filter'] }, timestamp: { $gte: from, $lt: to } }).sort({ timestamp: 1 }).explain(),
-                'stored rollups': await db.collection('rollups').find({ name: 'pool temp', res: 86400, start: { $gte: from, $lt: to } }).sort({ start: 1 }).explain(),
-                'the calendar': await db.collection('rollups').aggregate([{ $match: { name: { $in: ['pool temp', 'salt'] }, res: 86400, start: { $gte: from, $lt: to }, count: { $gt: 0 } } }, { $group: { _id: '$start' } }]).explain(),
-                'expired events': await events.find({ timestamp: { $lt: from } }).sort({ timestamp: 1 }).limit(10).explain(),
-                'an event log page': await events.find({ eventType: { $in: ['action', 'status'] } }).sort({ timestamp: -1 }).limit(50).explain()
+            const rollupCollection = db.collection('rollups');
+            const plans: Record<string, { explained: any; index: string }> = {
+                'one reading over a window': { explained: await events.find({ eventType: 'info', 'status.name': 'pool temp', timestamp: { $gte: from, $lt: to } }).sort({ timestamp: 1 }).explain('executionStats'), index: 'eventType_statusName_timestamp' },
+                'the value before a window': { explained: await events.find({ eventType: 'status', 'status.name': 'filter', timestamp: { $lt: from } }).sort({ timestamp: -1 }).limit(1).explain('executionStats'), index: 'eventType_statusName_timestamp' },
+                'several readings for rollups': { explained: await events.find({ eventType: { $in: ['info', 'status'] }, 'status.name': { $in: ['pool temp', 'filter'] }, timestamp: { $gte: from, $lt: to } }).sort({ timestamp: 1 }).hint('eventType_statusName_timestamp').explain('executionStats'), index: 'eventType_statusName_timestamp' },
+                'the oldest raw reading': { explained: await events.find({ eventType: { $in: ['info', 'status'] } }).sort({ timestamp: 1 }).limit(1).hint('eventType_timestamp').explain('executionStats'), index: 'eventType_timestamp' },
+                'stored rollups': { explained: await rollupCollection.find({ name: 'pool temp', res: 86400, start: { $gte: from, $lt: to } }).sort({ start: 1 }).explain('executionStats'), index: 'name_res_start' },
+                'the oldest hourly rollup': { explained: await rollupCollection.find({ res: 3600 }).sort({ start: 1 }).limit(1).explain('executionStats'), index: 'res_start' },
+                'the calendar': { explained: await rollupCollection.aggregate([{ $match: { name: { $in: ['pool temp', 'salt'] }, res: 86400, start: { $gte: from, $lt: to }, count: { $gt: 0 } } }, { $group: { _id: '$start' } }]).explain('executionStats'), index: 'name_res_start' },
+                'expired events': { explained: await events.find({ timestamp: { $lt: from } }).sort({ timestamp: 1 }).limit(10).explain('executionStats'), index: 'timestamp' },
+                'an event log page': { explained: await events.find({ eventType: { $in: ['action', 'status'] } }).sort({ timestamp: -1 }).limit(50).explain('executionStats'), index: 'eventType_timestamp' },
+                'one account in the event log': { explained: await events.find({ eventType: 'action', user: 'recent' }).sort({ timestamp: -1 }).limit(50).hint('user_timestamp').explain('executionStats'), index: 'user_timestamp' }
             };
-            for (const [query, explained] of Object.entries(plans)) {
+            for (const [query, { explained, index }] of Object.entries(plans)) {
                 const winning = plan(explained.stages ? explained.stages[0].$cursor : explained);
+                const names = indexNames(explained.queryPlanner ? explained.queryPlanner.winningPlan : explained.stages[0].$cursor.queryPlanner.winningPlan);
                 assert.match(winning, /IXSCAN/, `${query} uses an index`);
                 assert.doesNotMatch(winning, /COLLSCAN/, `${query} scans no collection`);
+                assert.ok(names.includes(index), `${query} uses ${index}, not ${names.join(', ') || 'no index'}`);
+                assert.ok(names.every((name) => name === index), `${query} uses only ${index}, not ${names.join(', ')}`);
             }
+            const reading = plans['one reading over a window'].explained.executionStats;
+            assert.equal(reading.totalDocsExamined, reading.nReturned, 'a pool temperature window fetches only its own events');
+            assert.ok(reading.totalKeysExamined <= reading.nReturned + 2, `pool temperature walks ${reading.totalKeysExamined} keys for ${reading.nReturned} events`);
+            const oldest = plans['the oldest hourly rollup'].explained.executionStats;
+            assert.ok(oldest.totalKeysExamined <= 2, `oldest hourly rollup walks ${oldest.totalKeysExamined} keys`);
+            assert.ok(oldest.totalDocsExamined <= 1, `oldest hourly rollup reads ${oldest.totalDocsExamined} documents`);
         });
     });
 

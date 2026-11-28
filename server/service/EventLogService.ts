@@ -107,8 +107,11 @@ export async function getEvents(types: any, user: any, cursor: any, order: any, 
         }
     }
 
+    // an account's own rows are sparse; everything else is ordered by kind and time. The reading
+    // index is ordered by name, so it cannot page the log
     const docs = await Event.find(match)
         .sort({ timestamp: ascending ? 1 : -1 })
+        .hint(user && user !== CONTROLLER ? 'user_timestamp' : 'eventType_timestamp')
         .limit(size + 1)
         .select({ raw: 0 })
         .lean();

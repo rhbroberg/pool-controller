@@ -47,7 +47,7 @@ export async function getPoolTemperature(poolId: any, date: any, limit: any) {
             'eventType': 'info',
             'status': { $elemMatch: { 'name': 'pool temp' } },
             timestamp: { $gte: date }
-        }).select('timestamp').select('status').sort('timestamp').limit(typeof limit !== 'undefined' ? limit : 0);
+        }).hint('eventType_statusName_timestamp').select('timestamp').select('status').sort('timestamp').limit(typeof limit !== 'undefined' ? limit : 0);
 
         let lastTime: any;
         events.forEach(function(event: any) {
@@ -105,7 +105,7 @@ export function setHeaterState(poolId: any, state: any) { // eslint-disable-line
 };
 
 async function getMostRecentInfo(name: any, statuses: any) {
-    const doc = await Event.findOne({ eventType: 'info', 'status': { $elemMatch: { 'name': name } } }).sort({ timestamp: -1 });
+    const doc = await Event.findOne({ eventType: 'info', 'status': { $elemMatch: { 'name': name } } }).sort({ timestamp: -1 }).hint('eventType_statusName_timestamp');
     logger.debug('found newest env for ', name, doc);
     if (doc) {
         statuses.push({

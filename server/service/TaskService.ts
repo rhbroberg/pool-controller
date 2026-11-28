@@ -117,7 +117,7 @@ var states = () => {
  * lower of that and the air, since an idle spa cools toward the air
  **/
 var spaStartingTemperature = async (air: any) => {
-    const last = await Event.findOne({ eventType: 'info', 'status.name': 'spa temp' }).sort({ timestamp: -1 }).lean();
+    const last = await Event.findOne({ eventType: 'info', 'status.name': 'spa temp' }).sort({ timestamp: -1 }).hint('eventType_statusName_timestamp').lean();
     const entry = last && last.status.find((reading: any) => reading.name === 'spa temp');
     const reading = entry && typeof entry.value === 'number' && entry.value > 0 ? entry.value : undefined;
     const fresh = reading !== undefined && clock() - new Date(last.timestamp).getTime() < SPA_READING_FRESH_MS;
