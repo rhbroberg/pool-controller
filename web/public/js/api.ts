@@ -28,7 +28,7 @@ export class ApiError extends Error {
     static defaultMessage(kind: ApiErrorKind, status?: number) {
         switch (kind) {
         case 'unreachable': return 'The pool server isn’t answering.';
-        case 'unauthorized': return 'Sign in to control equipment.';
+        case 'unauthorized': return 'Sign in to view the pool.';
         case 'server': return `The server returned HTTP ${status}.`;
         default: {
             const _exhaustive: never = kind;
@@ -150,28 +150,28 @@ export class Client {
 
     // MARK: status
 
-    async fetchStatus(): Promise<Reading[]> {
-        const readings = await this.send('GET', 'status');
+    async fetchStatus(token: string): Promise<Reading[]> {
+        const readings = await this.send('GET', 'status', { token });
         return readings.map(toReading);
     }
 
-    async fetchSystemInfo() {
-        const info = await this.send('GET', 'system/info');
+    async fetchSystemInfo(token: string) {
+        const info = await this.send('GET', 'system/info', { token });
         return { ...info, startedAt: toDate(info.startedAt) };
     }
 
-    fetchHeating() {
-        return this.send('GET', 'heating');
+    fetchHeating(token: string) {
+        return this.send('GET', 'heating', { token });
     }
 
     /** the heating model in use, { model, defaultRange }; model is null until one is saved */
-    fetchHeatingModel() {
-        return this.send('GET', 'heating/model');
+    fetchHeatingModel(token: string) {
+        return this.send('GET', 'heating/model', { token });
     }
 
     /** whether each task is on, and a spa preheat waiting for its time */
-    fetchTasks() {
-        return this.send('GET', 'tasks');
+    fetchTasks(token: string) {
+        return this.send('GET', 'tasks', { token });
     }
 
     /** turns a task on or off; a spa preheat with readyAt (a Date) waits until it must start */
@@ -181,8 +181,8 @@ export class Client {
     }
 
     /** today's forecast at the pool's zip code: { configured, location, today, fetchedAt, stale } */
-    async fetchWeather() {
-        const weather = await this.send('GET', 'weather');
+    async fetchWeather(token: string) {
+        const weather = await this.send('GET', 'weather', { token });
         const today = weather.today ? { ...weather.today, sunrise: toDate(weather.today.sunrise), sunset: toDate(weather.today.sunset) } : null;
         return { ...weather, today, fetchedAt: toDate(weather.fetchedAt) };
     }
@@ -204,8 +204,8 @@ export class Client {
 
     // MARK: panel
 
-    async fetchPanelDisplay() {
-        const display = await this.send('GET', 'panel/display');
+    async fetchPanelDisplay(token: string) {
+        const display = await this.send('GET', 'panel/display', { token });
         return { ...display, timestamp: toDate(display.timestamp) };
     }
 
@@ -221,7 +221,7 @@ export class Client {
      * readings comes back as buckets at least resolution seconds long: each point is the
      * bucket's time-weighted average, with its lowest (low) and highest (high) value.
      **/
-    async fetchHistory(names: string[], from: Date | string | number, to: Date | string | number, { signal, maxPoints, resolution }: { signal?: AbortSignal; maxPoints?: number; resolution?: number } = {}): Promise<HistoryResponse> {
+    async fetchHistory(names: string[], from: Date | string | number, to: Date | string | number, { token, signal, maxPoints, resolution }: { token: string; signal?: AbortSignal; maxPoints?: number; resolution?: number }): Promise<HistoryResponse> {
         const response = await this.send<{
             from: string;
             to: string;
@@ -229,6 +229,7 @@ export class Client {
             earliest?: string;
             series?: Array<{ name: string; resolution?: number; before?: HistoryPoint | null; points?: HistoryPoint[] }>;
         }>('GET', 'history', {
+            token,
             query: { names: names.join(','), from: new Date(from).toISOString(), to: new Date(to).toISOString(), maxPoints, resolution },
             timeout: 30000,
             signal
@@ -254,8 +255,9 @@ export class Client {
     }
 
     /** the days (YYYY-MM-DD, in the server's time zone) with these readings, or any water reading when names is omitted */
-    fetchAvailability(from: Date | string | number, to: Date | string | number, names?: string[]) {
+    fetchAvailability(from: Date | string | number, to: Date | string | number, token: string, names?: string[]) {
         return this.send('GET', 'history/availability', {
+            token,
             query: {
                 names: names && names.length ? names.join(',') : undefined,
                 from: new Date(from).toISOString(),
@@ -264,15 +266,16 @@ export class Client {
         });
     }
 
-    async fetchEvents({ types, user, cursor, ascending, limit }: { types: string[]; user?: string; cursor?: string; ascending?: boolean; limit?: number }) {
+    async fetchEvents({ token, types, user, cursor, ascending, limit }: { token: string; types: string[]; user?: string; cursor?: string; ascending?: boolean; limit?: number }) {
         const page = await this.send('GET', 'events', {
+            token,
             query: { types: types.join(','), order: ascending ? 'asc' : 'desc', limit, user, cursor }
         });
         return { ...page, events: page.events.map((event: any) => ({ ...event, timestamp: toDate(event.timestamp) })) };
     }
 
-    fetchEventUsers() {
-        return this.send('GET', 'events/users');
+    fetchEventUsers(token: string) {
+        return this.send('GET', 'events/users', { token });
     }
 
     // MARK: accounts

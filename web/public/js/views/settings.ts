@@ -32,7 +32,7 @@ export const mountSettings = (root: any, app: any) => {
 
     const loadServerInfo = async () => {
         try {
-            serverInfo = await client.fetchSystemInfo();
+            serverInfo = await client.fetchSystemInfo(token());
             redraw();
         } catch {
             // the about line shows a dash for the server

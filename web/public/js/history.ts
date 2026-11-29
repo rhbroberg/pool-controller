@@ -73,7 +73,7 @@ const sampleOf = (point: HistorySample, resolution: number) => ({ t: point.t, v:
 
 /** history client: production Client, or a test fake that returns HistoryResponse */
 export type HistoryClient = {
-    fetchHistory(names: string[], from: number | Date, to: number | Date, opts?: { signal?: AbortSignal; maxPoints?: number; resolution?: number }): Promise<HistoryResponse>;
+    fetchHistory(names: string[], from: number | Date, to: number | Date, opts: { token: string; signal?: AbortSignal; maxPoints?: number; resolution?: number }): Promise<HistoryResponse>;
 };
 
 export const asHistoryClient = <T extends object>(client: T): HistoryClient => client as unknown as HistoryClient;
@@ -93,10 +93,11 @@ export class TemperatureHistory {
     /**
      * water is pool or spa; changed is called whenever there's something new to draw
      **/
-    constructor(water: any, client: HistoryClient | object, changed = () => {}) {
+    constructor(water: any, client: HistoryClient | object, changed = () => {}, token: () => string = () => '') {
         this.water = water;
         this.client = asHistoryClient(client);
         this.changed = changed;
+        this.token = token;
         this.earliest = null;
         this.isLoading = false;
         this.errorMessage = null;
@@ -157,7 +158,11 @@ export class TemperatureHistory {
         this.changed();
         try {
             for (const [start, end] of gaps) {
-                const response = await this.client.fetchHistory(this.names, start, end, { maxPoints: pointsFor(end - start, level), resolution: level });
+                const response = await this.client.fetchHistory(this.names, start, end, {
+                    token: this.token(),
+                    maxPoints: pointsFor(end - start, level),
+                    resolution: level
+                });
                 this.merge(response, level);
                 this.record(start, end, level, response.series.some((series: any) => (series.resolution || 0) > 0));
                 this.errorMessage = null;

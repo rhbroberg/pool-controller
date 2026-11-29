@@ -28,7 +28,7 @@ const fakeClient = (seriesList: any) => {
 describe('temperature history loading', () => {
     it('fetches only the parts of a window it has not seen at that resolution', async () => {
         const client = fakeClient([]);
-        const history = new TemperatureHistory('pool', client);
+        const history = new TemperatureHistory('pool', client, () => {}, () => 'tok');
         await history.ensureLoaded(1000, 5000, LEVEL);
         await history.ensureLoaded(3000, 9000, LEVEL);
         await history.ensureLoaded(2000, 4000, LEVEL);

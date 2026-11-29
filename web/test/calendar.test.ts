@@ -49,7 +49,7 @@ describe('history calendar', () => {
     it('asks for only the spa temperature when the calendar is the spa’s', async () => {
         const names: any[] = [];
         const client = {
-            fetchAvailability: async (from: any, to: any, requested: any) => {
+            fetchAvailability: async (from: any, to: any, token: any, requested: any) => {
                 names.push(requested);
                 return availability;
             }

@@ -165,16 +165,17 @@ describe('web service', () => {
 
     describe('API client', () => {
         it('reads status with dates and numbers', async () => {
-            const [reading] = await new Client(base).fetchStatus();
+            const [reading] = await new Client(base).fetchStatus('tok');
             assert.equal(reading.value, 1);
             assert.ok(reading.timestamp instanceof Date);
             assert.equal(reading.timestamp.toISOString(), '2026-01-02T03:04:05.000Z');
         });
 
         it('sends a JSON content type on every request, which the server’s validator needs', async () => {
-            await new Client(base).fetchStatus();
+            await new Client(base).fetchStatus('tok');
             const last = upstream.seen[upstream.seen.length - 1];
             assert.equal(last.headers['content-type'], 'application/json');
+            assert.equal(last.headers['x-auth'], 'tok');
         });
 
         it('reports a refused token as unauthorized', async () => {
@@ -194,20 +195,20 @@ describe('web service', () => {
             const orphan = createWebServer({ apiUrl: 'http://127.0.0.1:9' });
             const orphanBase = `http://127.0.0.1:${await listen(orphan)}`;
             try {
-                await assert.rejects(new Client(orphanBase).fetchStatus(), (error: any) => error.kind === 'unreachable');
+                await assert.rejects(new Client(orphanBase).fetchStatus('tok'), (error: any) => error.kind === 'unreachable');
             } finally {
                 await close(orphan);
             }
         });
 
         it('reports a web service that is down as unreachable', async () => {
-            await assert.rejects(new Client('http://127.0.0.1:9').fetchStatus(), (error: any) => error.kind === 'unreachable');
+            await assert.rejects(new Client('http://127.0.0.1:9').fetchStatus('tok'), (error: any) => error.kind === 'unreachable');
         });
 
         it('builds history queries with ISO dates and names', async () => {
             const from = Date.parse('2026-01-01T00:00:00Z');
             const to = Date.parse('2026-01-02T00:00:00Z');
-            await new Client(base).fetchHistory(['pool temp', 'ambient'], from, to).catch(() => {});
+            await new Client(base).fetchHistory(['pool temp', 'ambient'], from, to, { token: 'tok' }).catch(() => {});
             const url = new URL(upstream.seen[upstream.seen.length - 1].url, 'http://x');
             assert.equal(url.pathname, `${API_BASE}/history`);
             assert.equal(url.searchParams.get('names'), 'pool temp,ambient');
@@ -216,7 +217,7 @@ describe('web service', () => {
         });
 
         it('leaves out event filters that are not set', async () => {
-            await new Client(base).fetchEvents({ types: ['status', 'action'], ascending: false, limit: 50 }).catch(() => {});
+            await new Client(base).fetchEvents({ token: 'tok', types: ['status', 'action'], ascending: false, limit: 50 }).catch(() => {});
             const url = new URL(upstream.seen[upstream.seen.length - 1].url, 'http://x');
             assert.equal(url.searchParams.get('types'), 'status,action');
             assert.equal(url.searchParams.get('order'), 'desc');

@@ -64,6 +64,7 @@ export const mountEventLog = (root: any, app: any) => {
         redraw();
         try {
             const page = await client.fetchEvents({
+                token: (store.credentials && store.credentials.token) || '',
                 types: EVENT_KINDS.filter((kind) => kinds.has(kind.id)).flatMap((kind) => kind.serverTypes),
                 user: user || undefined,
                 cursor: cursor || undefined,
@@ -114,7 +115,7 @@ export const mountEventLog = (root: any, app: any) => {
 
     const loadUsers = async () => {
         try {
-            users = await client.fetchEventUsers();
+            users = await client.fetchEventUsers((store.credentials && store.credentials.token) || '');
             redraw();
         } catch {
             // the filter still offers everyone and the controller

@@ -227,7 +227,10 @@ export const mountSaltHistory = (root: any, app: any, query: any) => {
                 if (loading !== generation) {
                     return;
                 }
-                const response = await app.client.fetchHistory([READING], gapFrom, gapTo, { maxPoints: maxPoints() });
+                const response = await app.client.fetchHistory([READING], gapFrom, gapTo, {
+                    token: (app.store.credentials && app.store.credentials.token) || '',
+                    maxPoints: maxPoints()
+                });
                 if (loading !== generation) {
                     return;
                 }

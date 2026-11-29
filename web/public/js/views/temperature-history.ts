@@ -54,7 +54,7 @@ export const mountTemperatureHistory = (root: any, app: any, water: any) => {
     const model = new TemperatureHistory(water, app.client, () => {
         dataEpoch += 1;
         redraw();
-    });
+    }, () => (app.store.credentials && app.store.credentials.token) || '');
     const viewportKey = water === 'pool' ? 'poolTemperatureHistoryViewport' : 'spaTemperatureHistoryViewport';
     let now = Date.now();
     let length = PRESETS[0].length;

@@ -73,8 +73,12 @@ const parseMessage = (text: string, json: (body: string) => any): LivePacket | n
 /** where the live updates are, for a page at location */
 export const liveUrl = (location: Location | { protocol: string; host: string }) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${LIVE_PATH}`;
 
+/** Socket.IO CONNECT with the signed-in token in the auth payload */
+export const joinPacket = (token: string) => `40${JSON.stringify({ token })}`;
+
 export class LiveConnection {
     url: string;
+    auth: () => string | null | undefined;
     onEvent: (name: string, data: unknown) => void;
     onStateChange: (isLive: boolean) => void;
     WebSocketImpl: any;
@@ -89,11 +93,12 @@ export class LiveConnection {
     silenceMs?: number;
     /**
      * onEvent(name, data) receives each event; onStateChange(isLive) hears of joining and losing
-     * the server
+     * the server. auth() supplies the current x-auth token; without one the socket stays down.
      **/
-    constructor(url: string, { onEvent = () => {}, onStateChange = () => {}, WebSocketImpl = globalThis.WebSocket,
+    constructor(url: string, { auth = () => null, onEvent = () => {}, onStateChange = () => {}, WebSocketImpl = globalThis.WebSocket,
         // a browser's timers must be called unbound, not as methods of this
         setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimer = (id: any) => clearTimeout(id) }: {
+            auth?: () => string | null | undefined;
             onEvent?: (name: string, data: any) => void;
             onStateChange?: (isLive: boolean) => void;
             WebSocketImpl?: any;
@@ -101,6 +106,7 @@ export class LiveConnection {
             clearTimer?: (id: any) => void;
         } = {}) {
         this.url = url;
+        this.auth = auth;
         this.onEvent = onEvent;
         this.onStateChange = onStateChange;
         this.WebSocketImpl = WebSocketImpl;
@@ -131,6 +137,11 @@ export class LiveConnection {
     }
 
     open() {
+        if (!this.auth()) {
+            // signed out: retry later so a sign-in can join without restarting the store
+            this.lost();
+            return;
+        }
         let socket;
         try {
             socket = new this.WebSocketImpl(this.url);
@@ -159,12 +170,18 @@ export class LiveConnection {
             return;
         }
         switch (packet.type) {
-        case 'open':
+        case 'open': {
             // the server pings every pingInterval and gives up after pingTimeout more
             this.silenceMs = (packet.pingInterval || 25000) + (packet.pingTimeout || 20000);
             this.expectWithin(this.silenceMs);
-            this.send('40');
+            const token = this.auth();
+            if (!token) {
+                this.lost();
+                break;
+            }
+            this.send(joinPacket(token));
             break;
+        }
         case 'ping':
             this.send('3');
             this.expectWithin(this.silenceMs || OPEN_TIMEOUT_MS);

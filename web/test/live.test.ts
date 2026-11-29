@@ -1,7 +1,7 @@
 // Live updates: reading socket.io's packets, keeping the connection, and the store applying pushes.
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveConnection, parsePacket, liveUrl, LIVE_PATH } from '../public/js/live.js';
+import { LiveConnection, parsePacket, liveUrl, joinPacket, LIVE_PATH } from '../public/js/live.js';
 import { StatusStore, LIVE_REFRESH_SECONDS, REFRESH_SECONDS } from '../public/js/store.js';
 import { EQUIPMENT } from '../public/js/model.js';
 import { ApiError } from '../public/js/api.js';
@@ -64,6 +64,7 @@ const connection = (options = {}) => {
     const events: any[] = [];
     const states: any[] = [];
     const live = new LiveConnection('ws://pool.local/socket.io/?EIO=4&transport=websocket', {
+        auth: () => 'test-token',
         WebSocketImpl: FakeSocket,
         setTimer: timers.setTimer,
         clearTimer: timers.clearTimer,
@@ -109,7 +110,7 @@ describe('live connection', () => {
         live.start();
         assert.equal(sockets.length, 1);
         sockets[0].receive(OPEN);
-        assert.deepEqual(sockets[0].sent, ['40']);
+        assert.deepEqual(sockets[0].sent, [joinPacket('test-token')]);
         assert.equal(live.isLive, false, 'not until the server welcomes it');
         sockets[0].receive('40{"sid":"def"}');
         assert.deepEqual(states, [true]);
@@ -122,7 +123,7 @@ describe('live connection', () => {
         live.start();
         join(sockets[0]);
         sockets[0].receive('2');
-        assert.deepEqual(sockets[0].sent, ['40', '3']);
+        assert.deepEqual(sockets[0].sent, [joinPacket('test-token'), '3']);
         assert.deepEqual(timers.waits(), [45000], 'a ping interval and timeout of silence');
         timers.fire(45000);
         assert.equal(sockets[0].closed, true);
@@ -229,7 +230,7 @@ describe('live connection', () => {
                 super(url);
             }
             send(text: any) {
-                if (text === '40') {
+                if (text.startsWith('40')) {
                     throw new Error('closed');
                 }
                 super.send(text);
@@ -257,7 +258,7 @@ describe('live connection', () => {
         globalThis.setTimeout = strict as any;
         const { sockets, FakeSocket } = fakeSockets();
         try {
-            const live = new LiveConnection('ws://pool.local/', { WebSocketImpl: FakeSocket });
+            const live = new LiveConnection('ws://pool.local/', { auth: () => 'test-token', WebSocketImpl: FakeSocket });
             live.start();
             assert.equal(sockets.length, 1);
             live.stop();
@@ -304,7 +305,9 @@ const fakeClient = (readings: any) => {
 };
 
 describe('status store with live updates', () => {
-    beforeEach(() => prefs.remove('credentials'));
+    beforeEach(() => {
+        prefs.write('credentials', { email: 'tester', token: 'tok', role: 'user', methods: ['password'] });
+    });
 
     it('applies pushed readings, keeping the ones a push doesn’t carry', async () => {
         const live = fakeLive();

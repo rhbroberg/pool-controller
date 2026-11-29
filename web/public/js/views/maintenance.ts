@@ -98,7 +98,7 @@ export const mountMaintenance = (root: any, app: any) => {
             [settings, jobs, heatingModel] = await Promise.all([
                 store.serverSettings(),
                 store.maintenanceJobs(),
-                store.client.fetchHeatingModel().then((state: any) => state.model).catch(() => null)
+                store.client.fetchHeatingModel(store.credentials.token).then((state: any) => state.model).catch(() => null)
             ]);
             settingsError = null;
         } catch (error) {

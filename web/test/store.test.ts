@@ -38,7 +38,17 @@ const fakeClient = (overrides = {}) => {
     return client;
 };
 
-const newStore = (client: any) => new StatusStore(client, { confirmationPollMs: 5 });
+const signedInPrefs = () => prefs.write('credentials', {
+    email: 'tester', token: 'tok', role: 'user', methods: ['password']
+});
+
+/** most tests need a signed-in account so reads work; pass signedIn: false for sign-in flows */
+const newStore = (client: any, { signedIn = true }: { signedIn?: boolean } = {}) => {
+    if (signedIn) {
+        signedInPrefs();
+    }
+    return new StatusStore(client, { confirmationPollMs: 5 });
+};
 
 describe('status store', () => {
     beforeEach(() => {
@@ -112,7 +122,7 @@ describe('status store', () => {
     });
 
     it('signs in, remembers the account and knows what its role allows', async () => {
-        const store = newStore(fakeClient());
+        const store = newStore(fakeClient(), { signedIn: false });
         await store.signIn('rick', 'secret');
         assert.deepEqual(store.credentials, { email: 'rick', token: 'token-for-rick', role: 'user', methods: null });
         assert.equal(store.canControl, true);
@@ -128,7 +138,7 @@ describe('status store', () => {
                 return { email: 'alice@example.com', token: 'from-google', role: 'viewer', methods: ['google'] };
             }
         });
-        const store = newStore(client);
+        const store = newStore(client, { signedIn: false });
         await store.signInWithTicket('ticket-1');
         assert.deepEqual(client.calls, [['signInWithTicket', 'ticket-1']]);
         assert.deepEqual(store.credentials, { email: 'alice@example.com', token: 'from-google', role: 'viewer', methods: ['google'] });
@@ -137,7 +147,7 @@ describe('status store', () => {
     });
 
     it('holds the default admin aside until it is renamed, without saving its token', async () => {
-        const store = newStore(fakeClient({ signIn: async () => ({ email: 'admin', token: 'setup', role: 'admin', mustChangeCredentials: true }) }));
+        const store = newStore(fakeClient({ signIn: async () => ({ email: 'admin', token: 'setup', role: 'admin', mustChangeCredentials: true }) }), { signedIn: false });
         await store.signIn('admin', 'admin');
         assert.equal(store.credentials, null);
         assert.equal(store.commissioning!.token, 'setup');
@@ -155,7 +165,7 @@ describe('status store', () => {
                 return { email: name, token: 'guest-setup', role: 'user', mustChangeCredentials: true };
             }
         });
-        const store = newStore(client);
+        const store = newStore(client, { signedIn: false });
         await store.signInAsGuest('sunny-otter', 'a1-b2_c3');
         assert.deepEqual(client.calls, [['signInAsGuest', 'sunny-otter', 'a1-b2_c3']]);
         assert.equal(store.credentials, null);
@@ -250,7 +260,7 @@ describe('status store', () => {
         const client = fakeClient({
             setTask: async () => { throw new ApiError('server', { status: 409, message: 'the panel has not shown the heater mode yet; try again shortly' }); }
         });
-        const store = newStore(client);
+        const store = newStore(client, { signedIn: false });
         await store.setTask('spaParty', true);
         assert.match(store.errorMessage!, /sign in/i);
 
@@ -276,7 +286,7 @@ describe('status store', () => {
     it('notices an expired sign-in when it checks the account, still offering the account', async () => {
         // saved before the account was remembered on its own
         prefs.write('credentials', { email: 'rick', token: 'stale', role: null });
-        const store = newStore(fakeClient({ fetchAccount: async () => { throw new ApiError('unauthorized'); } }));
+        const store = newStore(fakeClient({ fetchAccount: async () => { throw new ApiError('unauthorized'); } }), { signedIn: false });
         await store.refreshAccount();
         assert.equal(store.credentials, null);
         assert.equal(store.signInExpired, true);
@@ -290,7 +300,7 @@ describe('status store', () => {
                 client.calls.push(['signOut', token]);
             }
         });
-        const store = newStore(client);
+        const store = newStore(client, { signedIn: false });
         assert.equal(store.credentials!.email, 'rick', 'a saved sign-in is used when the page opens');
 
         store.signOut({ endSession: true });
@@ -310,10 +320,10 @@ describe('status store', () => {
 
     it('asks for a water flow mode only when it differs, and only when signed in', async () => {
         const client = fakeClient();
-        const store = newStore(client);
-        await store.refresh();
+        const store = newStore(client, { signedIn: false });
         await store.setWaterMode('spa');
         store.save({ email: 'rick', token: 't', role: 'user' });
+        await store.refresh();
         await store.setWaterMode('pool');
         assert.deepEqual(client.calls, []);
 
@@ -327,6 +337,7 @@ describe('status store', () => {
     });
 
     it('polls until stopped, waiting longer after losing the server', async () => {
+        signedInPrefs();
         const waits: any[] = [];
         let fail = false;
         const client = fakeClient({ fetchStatus: async () => { if (fail) { throw new ApiError('unreachable'); } return []; } });
@@ -363,7 +374,7 @@ describe('status store', () => {
                 return { name, lastResult: 'ok', more: false };
             }
         });
-        const store = newStore(client);
+        const store = newStore(client, { signedIn: false });
         await store.signIn('owner', 'secret');
         assert.equal((await store.serverSettings()).timeZone, 'America/New_York');
         const changed = await store.updateServerSettings({ timeZone: 'Europe/London' });
@@ -375,14 +386,14 @@ describe('status store', () => {
     });
 
     it('signs out when the server no longer accepts the token for settings', async () => {
-        const store = newStore(fakeClient({ fetchSettings: async () => { throw new ApiError('unauthorized', { status: 401 }); } }));
+        const store = newStore(fakeClient({ fetchSettings: async () => { throw new ApiError('unauthorized', { status: 401 }); } }), { signedIn: false });
         await store.signIn('owner', 'secret');
         await assert.rejects(() => store.serverSettings());
         assert.equal(store.credentials, null);
     });
 
     it('needs a sign-in for the server’s settings', async () => {
-        const store = newStore(fakeClient());
+        const store = newStore(fakeClient(), { signedIn: false });
         await assert.rejects(() => store.serverSettings(), (error: any) => error.kind === 'unauthorized');
     });
 

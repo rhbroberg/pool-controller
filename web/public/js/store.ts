@@ -40,10 +40,10 @@ import type { HistoryResponse } from './types.js';
  * Index signature removed so method return types stay generic-friendly.
  **/
 export type StoreClient = {
-    fetchStatus(): Promise<Reading[]>;
-    fetchHeating(): Promise<HeatingStatus | null>;
-    fetchTasks(): Promise<TasksState | null>;
-    fetchWeather(): Promise<WeatherForecast | null>;
+    fetchStatus(token: string): Promise<Reading[]>;
+    fetchHeating(token: string): Promise<HeatingStatus | null>;
+    fetchTasks(token: string): Promise<TasksState | null>;
+    fetchWeather(token: string): Promise<WeatherForecast | null>;
     setDevice(name: string, on: boolean, token: string): Promise<unknown>;
     setWaterMode(mode: string, token: string): Promise<unknown>;
     setTask(task: string, on: boolean, readyAt: Date | string | null | undefined, token: string): Promise<TasksState>;
@@ -54,7 +54,7 @@ export type StoreClient = {
     fetchAccount(token: string): Promise<{ email: string; role: string; methods?: string[] }>;
     signOut(token: string): Promise<unknown>;
     signInAsGuest(name: string, code: string): Promise<SignInResult>;
-    fetchHistory(names: string[], from: Date | string | number, to: Date | string | number, opts?: { signal?: AbortSignal; maxPoints?: number; resolution?: number }): Promise<HistoryResponse>;
+    fetchHistory(names: string[], from: Date | string | number, to: Date | string | number, opts: { token: string; signal?: AbortSignal; maxPoints?: number; resolution?: number }): Promise<HistoryResponse>;
     startReprocess(
         request: { from: Date | string | number; to: Date | string | number; eventTypes?: string[]; dryRun?: boolean },
         token: string
@@ -418,23 +418,30 @@ export class StatusStore {
      * stay on screen, marked stale by connection or errorMessage
      **/
     async refresh() {
+        const token = this.credentials && this.credentials.token;
+        if (!token) {
+            // nothing from the pool without a signed-in account
+            this.isLoading = false;
+            this.changed();
+            return;
+        }
         this.isLoading = true;
         this.changed();
         const pushesBefore = this.pushesApplied;
         try {
             // heating is extra detail; a server that doesn't offer it still counts as connected
-            const heating = this.client.fetchHeating().catch(() => null);
+            const heating = this.client.fetchHeating(token).catch(() => null);
             // and so are tasks
-            const tasks = this.client.fetchTasks().catch(() => null);
+            const tasks = this.client.fetchTasks(token).catch(() => null);
             // weather is extra detail too; a failed check keeps the last forecast and, like a
             // successful one, waits before asking again, so a server without weather isn't pestered
             const weather = Date.now() - this.weatherCheckedAt >= WEATHER_REFRESH_SECONDS * 1000
-                ? this.client.fetchWeather().catch(() => this.weather).then((answer) => {
+                ? this.client.fetchWeather(token).catch(() => this.weather).then((answer) => {
                     this.weatherCheckedAt = Date.now();
                     return answer;
                 })
                 : null;
-            const readings = await this.client.fetchStatus();
+            const readings = await this.client.fetchStatus(token);
             const fetchedHeating = await heating;
             const fetchedTasks = await tasks;
             if (this.pushesApplied === pushesBefore) {
@@ -572,6 +579,11 @@ export class StatusStore {
         prefs.remove('credentials');
         this.credentials = null;
         this.accountChecked = false;
+        // drop any live session that was using the old token
+        if (this.live && this.live.isLive) {
+            this.live.stop();
+            this.live.start();
+        }
     }
 
     save(credentials: Credentials) {
@@ -580,6 +592,11 @@ export class StatusStore {
         this.credentials = credentials;
         this.accountChecked = Boolean(credentials.role);
         this.signInExpired = false;
+        // reconnect live with the new token (or join for the first time after sign-in)
+        if (this.live) {
+            this.live.stop();
+            this.live.start();
+        }
         this.changed();
     }
 

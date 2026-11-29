@@ -50,7 +50,7 @@ export const mountPanel = (root: any, app: any) => {
 
     const refresh = async () => {
         try {
-            display = await client.fetchPanelDisplay();
+            display = await client.fetchPanelDisplay((store.credentials && store.credentials.token) || '');
             errorMessage = null;
             reachable = true;
         } catch (error) {

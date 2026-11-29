@@ -32,7 +32,12 @@ const dotCaption = (name: any) => {
 
 export const openHistoryCalendar = (app: any, [initialFrom, initialTo]: [any, any], name: string | null = null) => {
     let sheet: any;
-    const calendar = new HistoryCalendar(app.client, () => sheet && sheet.update(), name ? [name] as string[] : null);
+    const calendar = new HistoryCalendar(
+        app.client,
+        () => sheet && sheet.update(),
+        name ? [name] as string[] : null,
+        () => (app.store.credentials && app.store.credentials.token) || ''
+    );
     let { first, last }: { first: string | null; last: string | null } = calendar.keysIn(initialFrom, initialTo);
     let visible = (({ year, month }) => ({ year, month }))(partsOf(last));
 

@@ -17,9 +17,10 @@ export const shiftMonth = ({year, month}: any, offset: any) => {
 
 export class HistoryCalendar {
     [key: string]: any;
-    constructor(client: any, changed: () => void = () => {}, names: string[] | null = null) {
+    constructor(client: any, changed: () => void = () => {}, names: string[] | null = null, token: () => string = () => '') {
         this.client = client;
         this.changed = changed;
+        this.token = token;
         // null asks for every water reading; ['pool temp'] marks only that one
         this.names = names;
         this.timeZone = localTimeZone();
@@ -55,7 +56,7 @@ export class HistoryCalendar {
         this.isLoading = true;
         this.changed();
         try {
-            const availability = await this.client.fetchAvailability(from, Math.max(to, from + 1), this.names);
+            const availability = await this.client.fetchAvailability(from, Math.max(to, from + 1), this.token(), this.names);
             if (isValidTimeZone(availability.timeZone) && availability.timeZone !== this.timeZone) {
                 // days counted in another zone don't line up with these
                 this.timeZone = availability.timeZone;
