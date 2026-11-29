@@ -45,7 +45,7 @@ final class SiteSession {
 
     /// Adds a site for `address` once a pool server there answers.
     func add(name: String, address: String) async throws -> Site {
-        _ = try await StatusClient(serverAddress: address, session: network).fetchStatus()
+        _ = try await StatusClient(serverAddress: address, session: network).fetchSignInChoices()
         return try sites.add(name: name, address: address)
     }
 

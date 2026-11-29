@@ -119,13 +119,14 @@ struct StatusRefreshTests {
         let store = StatusStore(serverAddress: "", session: StubURLProtocol.session,
                                 credentials: InMemoryCredentialStore())
         await store.refresh()
-        #expect(store.connection == .disconnected)
+        // signed out: refresh doesn't hit the API, so the connection stays as it started
+        #expect(store.connection == .connecting)
     }
 
     @Test("keeps an address only once a server there answers")
     func connects() async throws {
-        let status = Fixture.status(readings)
-        let server = StubServer { _, path, _ in path == "status" ? .ok(status) : .status(404) }
+        let choices = #"{"passwordSignIn":true,"providers":[]}"#
+        let server = StubServer { _, path, _ in path == "auth/providers" ? .ok(choices) : .status(404) }
         let store = StatusStore(serverAddress: "", defaults: UserDefaults(suiteName: "PoolStatusTests")!,
                                 session: server.session, credentials: InMemoryCredentialStore())
         await #expect(throws: (any Error).self) {
@@ -261,7 +262,7 @@ struct SignedInTests {
     @Test("asks the signed-out user to sign in before changing anything")
     func signedOut() async throws {
         let server = StubServer { _, _, _ in .status(404) }
-        let store = server.makeStore()
+        let store = server.makeStore(credentials: InMemoryCredentialStore())
         let lights = try #require(EquipmentControl.control(named: .lights))
         await store.setControl(lights, on: true)
         #expect(store.errorMessage == "Sign in to change equipment.")

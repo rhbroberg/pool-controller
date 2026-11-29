@@ -206,11 +206,11 @@ public final class NetworkScanner {
     }
 
     private static func probe(_ client: StatusClient, host: String, port: Int, timeout: TimeInterval) async -> FoundServer? {
-        guard let info = try? await client.fetchSystemInfo(timeout: timeout),
-              info.service == SystemInfo.poolService else {
+        // /system/info needs sign-in; the public sign-in choices endpoint identifies a pool API
+        guard (try? await client.fetchSignInChoices(timeout: timeout)) != nil else {
             return nil
         }
-        return FoundServer(host: host, port: port, version: info.version, startedAt: info.startedAt)
+        return FoundServer(host: host, port: port, version: "—", startedAt: .distantPast)
     }
 
     /// localhost first, then by address rather than alphabetically, so .9 comes before .10.

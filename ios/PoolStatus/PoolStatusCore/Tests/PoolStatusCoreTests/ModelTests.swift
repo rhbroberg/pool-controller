@@ -643,9 +643,9 @@ struct WeatherTests {
 struct ScanTests {
     @Test("finds only the addresses that identify as a pool server")
     func scans() async throws {
-        let info = #"{"service":"pool-controller","version":"1.2.3","startedAt":"2026-11-07T22:00:00.000Z"}"#
-        StubURLProtocol.register(host: "192.0.2.1") { _, path, _ in path == "system/info" ? .ok(info) : .status(404) }
-        StubURLProtocol.register(host: "192.0.2.2") { _, _, _ in .ok(#"{"service":"something-else","version":"1","startedAt":"2026-11-07T22:00:00.000Z"}"#) }
+        let choices = #"{"passwordSignIn":true,"providers":[]}"#
+        StubURLProtocol.register(host: "192.0.2.1") { _, path, _ in path == "auth/providers" ? .ok(choices) : .status(404) }
+        StubURLProtocol.register(host: "192.0.2.2") { _, _, _ in .status(404) }
         StubURLProtocol.register(host: "localhost") { _, _, _ in .fail(.cannotConnectToHost) }
 
         let scanner = NetworkScanner(session: StubURLProtocol.session)
@@ -655,7 +655,7 @@ struct ScanTests {
         #expect(!scanner.isScanning)
 
         #expect(scanner.found.map(\.address) == ["192.0.2.1:3000"])
-        #expect(scanner.found.first?.version == "1.2.3")
+        #expect(scanner.found.first?.version == "—")
         #expect(scanner.checked == scanner.total)
         #expect(!scanner.wasStopped)
     }

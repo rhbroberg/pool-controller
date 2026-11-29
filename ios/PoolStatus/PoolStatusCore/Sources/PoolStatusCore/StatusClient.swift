@@ -74,10 +74,14 @@ public nonisolated struct StatusClient: Sendable {
 
     public let serverAddress: String
     public let session: URLSession
+    /// Sent as `x-auth` on every request unless a method passes its own token. The store sets this
+    /// from the signed-in account so reads and the live socket share one place for credentials.
+    public let token: String?
 
-    public init(serverAddress: String, session: URLSession = .shared) {
+    public init(serverAddress: String, session: URLSession = .shared, token: String? = nil) {
         self.serverAddress = serverAddress
         self.session = session
+        self.token = token
     }
 
     // MARK: Status
@@ -86,7 +90,7 @@ public nonisolated struct StatusClient: Sendable {
         try await send(.get, "status")
     }
 
-    /// Answers without the database or the pool controller, so it works whenever the server is up.
+    /// Build and uptime; needs a signed-in account, like every other read.
     public func fetchSystemInfo(timeout: TimeInterval) async throws -> SystemInfo {
         try await send(.get, "system/info", timeout: timeout)
     }
@@ -260,9 +264,10 @@ public nonisolated struct StatusClient: Sendable {
 
     // MARK: Sign-in services
 
-    /// What the sign-in form offers; needs no account.
-    public func fetchSignInChoices() async throws -> SignInChoices {
-        try await send(.get, "auth/providers")
+    /// What the sign-in form offers; needs no account. Also how LAN discovery finds a pool
+    /// server once `/system/info` requires sign-in.
+    public func fetchSignInChoices(timeout: TimeInterval = defaultTimeout) async throws -> SignInChoices {
+        try await send(.get, "auth/providers", timeout: timeout)
     }
 
     /// Where a web authentication session starts signing in with a service; it ends at
@@ -389,7 +394,7 @@ public nonisolated struct StatusClient: Sendable {
 
     // MARK: Heating estimates
 
-    /// The model every estimate comes from, and where a scan starts by default; no sign-in needed.
+    /// The model every estimate comes from, and where a scan starts by default.
     public func fetchHeatingModel() async throws -> HeatingModelState {
         try await send(.get, "heating/model")
     }
@@ -497,8 +502,8 @@ public nonisolated struct StatusClient: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         // the server's validator rejects any request without a JSON content type, body or not
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token {
-            request.setValue(token, forHTTPHeaderField: "x-auth")
+        if let auth = token ?? self.token {
+            request.setValue(auth, forHTTPHeaderField: "x-auth")
         }
         if let body {
             request.httpBody = try JSONEncoder().encode(body)

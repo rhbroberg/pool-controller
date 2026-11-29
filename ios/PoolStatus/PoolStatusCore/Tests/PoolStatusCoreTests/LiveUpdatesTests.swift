@@ -197,7 +197,7 @@ struct LiveStatusTests {
         socket.push(Packet.open)
         socket.push(Packet.welcome)
         try await until("it joins") { store.isLive }
-        #expect(socket.sent == [LivePacket.join])
+        #expect(socket.sent == [LivePacket.join(token: "token")])
         try await until("joining refreshes at once, then waits longer") {
             waits.value.last == .seconds(StatusStore.liveRefreshSeconds)
         }
@@ -205,7 +205,7 @@ struct LiveStatusTests {
         #expect(socket.receiveTimeouts.last == .seconds(45), "a ping interval and timeout of silence")
 
         socket.push("2")
-        try await until("it answers the server's ping") { socket.sent == [LivePacket.join, LivePacket.pong] }
+        try await until("it answers the server's ping") { socket.sent == [LivePacket.join(token: "token"), LivePacket.pong] }
 
         let lights = try #require(EquipmentControl.control(named: .lights))
         socket.push(Packet.readings(Fixture.switches(["lights"])))

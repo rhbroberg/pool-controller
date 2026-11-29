@@ -89,7 +89,7 @@ struct TasksTests {
             default: .status(404)
             }
         }
-        let store = server.makeStore()
+        let store = server.makeStore(credentials: InMemoryCredentialStore())
         await store.setTask(.spaParty, on: true)
         #expect(store.errorMessage == "Sign in to change equipment.")
 

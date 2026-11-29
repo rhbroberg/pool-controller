@@ -89,7 +89,10 @@ struct StubServer {
 
     /// A store for this server that keeps its sign-in in memory and, unless given `sleep`, never
     /// waits between polls.
-    func makeStore(credentials: InMemoryCredentialStore = InMemoryCredentialStore(),
+    /// Default credentials match what live updates and authenticated reads need; pass an empty
+    /// store when the test is about being signed out.
+    func makeStore(credentials: InMemoryCredentialStore = InMemoryCredentialStore(
+                       Credentials(name: "operator", token: "token", role: .user)),
                    live: (any LiveTransport)? = nil,
                    sleep: @escaping StatusStore.Sleep = { _ in try Task.checkCancellation() }) -> StatusStore {
         StatusStore(serverAddress: address, defaults: Self.defaults, session: session,

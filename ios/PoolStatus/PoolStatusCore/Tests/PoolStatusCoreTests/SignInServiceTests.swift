@@ -46,7 +46,7 @@ struct SignInServiceTests {
     @Test("waiting for approval leaves the app signed out")
     func pending() async throws {
         let server = StubServer { _, _, _ in .status(404) }
-        let auth = server.makeStore().auth
+        let auth = server.makeStore(credentials: InMemoryCredentialStore()).auth
         let outcome = try await auth.completeSignIn(callback: callback("status=pending&provider=Google"))
         #expect(outcome == .pending(provider: "Google"))
         #expect(auth.credentials == nil)

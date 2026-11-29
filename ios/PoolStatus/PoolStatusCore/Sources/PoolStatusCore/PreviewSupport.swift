@@ -243,6 +243,11 @@ private nonisolated final class PreviewURLProtocol: URLProtocol, @unchecked Send
     private static func body(for path: String, query: [URLQueryItem]) -> String? {
         let now = iso.format(.now)
         switch path {
+        case "auth/providers":
+            // public; how the app finds a pool server once /system/info needs a signed-in account
+            return #"{"passwordSignIn":true,"providers":[]}"#
+        case "system/info":
+            return #"{"service":"pool-controller","version":"1.0.0","apiVersion":"1.0.0","commit":"preview","startedAt":"\#(now)"}"#
         case "status":
             let readings: [(String, String, Double)] = [
                 ("filter", "status", 1), ("pool", "status", 1), ("spa", "status", 0), ("spillover", "status", 0),

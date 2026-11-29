@@ -22,7 +22,12 @@ public nonisolated enum LivePacket: Equatable, Sendable {
     static let query = [URLQueryItem(name: "EIO", value: "4"), URLQueryItem(name: "transport", value: "websocket")]
 
     public static let pong = "3"
-    public static let join = "40"
+    /// Socket.IO CONNECT with the signed-in token in the auth payload.
+    public static func join(token: String) -> String {
+        let payload = (try? JSONSerialization.data(withJSONObject: ["token": token]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? #"{"token":""}"#
+        return "40\(payload)"
+    }
 
     /// Nil for anything the app doesn't understand.
     public init?(_ text: String) {

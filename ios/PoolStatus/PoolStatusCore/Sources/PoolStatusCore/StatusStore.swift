@@ -123,7 +123,9 @@ public final class StatusStore {
         try await Task.sleep(for: duration)
     }
 
-    public var client: StatusClient { StatusClient(serverAddress: serverAddress, session: session) }
+    public var client: StatusClient {
+        StatusClient(serverAddress: serverAddress, session: session, token: auth.credentials?.token)
+    }
 
     public var isConnected: Bool { connection == .connected }
     public var isLoading: Bool { refreshesInFlight > 0 }
@@ -193,9 +195,9 @@ public final class StatusStore {
 
     // MARK: Connecting
 
-    /// Keeps `address` once a server there answers.
+    /// Keeps `address` once a server there answers with the public sign-in choices.
     public func connect(to address: String) async throws {
-        _ = try await StatusClient(serverAddress: address, session: session).fetchStatus()
+        _ = try await StatusClient(serverAddress: address, session: session).fetchSignInChoices()
         serverAddress = address
     }
 
@@ -247,10 +249,17 @@ public final class StatusStore {
     private func listen(using transport: any LiveTransport) async {
         var retry = Self.firstLiveRetry
         while !Task.isCancelled {
-            guard let url = try? client.liveURL() else {
-                return
+            guard let token = auth.credentials?.token, let url = try? client.liveURL() else {
+                // signed out: wait and try again once an account is present
+                do {
+                    try await sleep(retry)
+                } catch {
+                    return
+                }
+                retry = min(retry * 2, Self.longestLiveRetry)
+                continue
             }
-            if await follow(transport.open(url)) {
+            if await follow(transport.open(url), token: token) {
                 retry = Self.firstLiveRetry
             }
             setLive(false)
@@ -264,7 +273,7 @@ public final class StatusStore {
     }
 
     /// Applies what `socket` pushes until it closes or goes quiet; true if the server welcomed it.
-    private func follow(_ socket: any LiveSocket) async -> Bool {
+    private func follow(_ socket: any LiveSocket, token: String) async -> Bool {
         defer { socket.close() }
         var joined = false
         var silence = Self.liveOpenTimeout
@@ -274,7 +283,7 @@ public final class StatusStore {
                 case .open(let pingInterval, let pingTimeout):
                     // the server pings every pingInterval and gives up after pingTimeout more
                     silence = pingInterval + pingTimeout
-                    try await socket.send(LivePacket.join)
+                    try await socket.send(LivePacket.join(token: token))
                 case .ping:
                     try await socket.send(LivePacket.pong)
                 case .connect:
@@ -375,6 +384,10 @@ public final class StatusStore {
         refreshesInFlight += 1
         defer { refreshesInFlight -= 1 }
 
+        guard auth.credentials?.token != nil else {
+            // nothing from the pool without a signed-in account
+            return
+        }
         let client = client
         do {
             // heating is extra detail; a server that doesn't offer it still counts as connected
