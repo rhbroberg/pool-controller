@@ -95,9 +95,11 @@ describe('accounts', () => {
             assert.equal((await api('PUT', '/devices/lights/true', { token: 'not-a-token' })).status, 401);
         });
 
-        it('lets anybody read', async () => {
-            assert.equal((await api('GET', '/status')).status, 200);
-            assert.equal((await api('GET', '/heating')).status, 200);
+        it('needs a signed-in account to read', async () => {
+            assert.equal((await api('GET', '/status')).status, 401);
+            assert.equal((await api('GET', '/heating')).status, 401);
+            assert.equal((await api('GET', '/status', { token: viewerToken })).status, 200);
+            assert.equal((await api('GET', '/heating', { token: viewerToken })).status, 200);
         });
 
         it('keeps viewers read-only', async () => {
@@ -161,7 +163,7 @@ describe('accounts', () => {
         });
 
         it('records who did what in the event log', async () => {
-            const users = await api('GET', '/events/users');
+            const users = await api('GET', '/events/users', { token: adminToken });
             assert.equal(users.status, 200);
             assert.ok(users.body.includes('operator'), `event log users: ${JSON.stringify(users.body)}`);
         });
@@ -172,19 +174,29 @@ describe('accounts', () => {
             const reset = await api('POST', '/system/factory-reset', { token: adminToken });
             assert.equal(reset.status, 200);
 
-            const events = await api('GET', '/events?types=action&limit=5');
-            assert.equal(events.body.events.length, 1, 'only the reset itself is left in the log');
-            assert.match(events.body.events[0].summary, /Factory reset/);
-
             assert.equal((await api('POST', '/users/login', { body: { email: 'owner', password: 'owner-password' } })).status, 401);
             const login = await api('POST', '/users/login', { body: { email: 'admin', password: 'admin' } });
             assert.equal(login.status, 200);
             assert.equal(login.body.mustChangeCredentials, true);
+            // the default admin can't read the log until it is commissioned
+            assert.equal((await api('GET', '/events?types=action&limit=5', { token: login.body.token })).status, 403);
+            assert.equal((await api('GET', '/events?types=action&limit=5')).status, 401);
+
+            const commissioned = await api('PUT', '/users/me/credentials', {
+                token: login.body.token,
+                body: { email: 'fresh', password: 'fresh-password' }
+            });
+            assert.equal(commissioned.status, 200);
+            const events = await api('GET', '/events?types=action&limit=20', { token: commissioned.body.token });
+            assert.ok(events.body.events.some((event: any) => /Factory reset/.test(event.summary)));
+            assert.ok(!events.body.events.some((event: any) => event.user === 'operator'),
+                'earlier accounts’ actions are gone');
         });
 
         it('a restart exits the server cleanly for its container to start again', async () => {
-            const token = await commission(api, 'second-owner', 'second-password');
-            const restart = await api('POST', '/system/restart', { token });
+            const login = await api('POST', '/users/login', { body: { email: 'fresh', password: 'fresh-password' } });
+            assert.equal(login.status, 200);
+            const restart = await api('POST', '/system/restart', { token: login.body.token });
             assert.equal(restart.status, 200);
             const { code } = await server.exited;
             assert.equal(code, 0);

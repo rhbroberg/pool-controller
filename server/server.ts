@@ -132,8 +132,25 @@ if (argv.d !== 'file' && !argv.jobsOnly) {
         io = socketIO(server);
         liveService.attach(io, { heating: () => heatingService.getHeating(), tasks: () => taskService.getTasks() });
 
+        // every live client must present the same x-auth token the REST API uses (Socket.IO
+        // auth payload, query string, or header for non-browser clients)
+        const { authenticateLiveToken } = require('./utils/authenticate');
+        io.use(async (socket: any, next: (err?: Error) => void) => {
+            const header = socket.handshake.headers && socket.handshake.headers['x-auth'];
+            const token = socket.handshake.auth && socket.handshake.auth.token
+                || socket.handshake.query && socket.handshake.query.token
+                || (Array.isArray(header) ? header[0] : header);
+            try {
+                socket.data.user = await authenticateLiveToken(typeof token === 'string' ? token : undefined);
+                next();
+            } catch (e: any) {
+                logger.warn(`live refused: ${e && e.message ? e.message : e}`);
+                next(new Error(e && e.message ? e.message : 'sign in to do that'));
+            }
+        });
+
         io.on('connection', (socket: any) => {
-            logger.debug('connecting from client', socket);
+            logger.debug('connecting from client', socket.data && socket.data.user && socket.data.user.email);
             if (argv.fromStart && argv.d === 'tail' && !replayStarted) {
                 replayStarted = true;
                 logger.info('browser connected, replaying', argv.f);

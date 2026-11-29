@@ -1,6 +1,7 @@
 'use strict';
 // Finds pool controller servers on this machine and the local network by asking
-// localhost and every address in each attached IPv4 subnet for GET /system/info.
+// localhost and every address in each attached IPv4 subnet for GET /auth/providers
+// (public; /system/info needs a signed-in account).
 //
 //   node tools/find-servers.js                          scan the local subnets on port 3000
 //   node tools/find-servers.js --port 8080              scan another port
@@ -11,7 +12,6 @@
 const os = require('os');
 
 const API_BASE = '/rhbroberg/pool-api/1.0.0';
-const SERVICE_NAME = 'pool-controller';
 // larger subnets would take minutes; those scan just the /24 around this machine
 const MAX_HOSTS = 1024;
 
@@ -53,10 +53,10 @@ var hostsIn = ({ network, prefix }) => {
 var localSubnets = () => {
     const subnets = new Map();
     Object.entries(os.networkInterfaces()).forEach(([name, addresses]) => {
-        addresses
-            .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
-            .forEach((a) => {
-                const found = subnet(a.address, prefixOf(a.netmask), name);
+        (addresses || [])
+            .filter((entry) => entry.family === 'IPv4' && !entry.internal)
+            .forEach((entry) => {
+                const found = subnet(entry.address, prefixOf(entry.netmask), name);
                 if (!subnets.has(found.cidr)) {
                     subnets.set(found.cidr, found);
                 }
@@ -76,14 +76,17 @@ var givenSubnet = (cidr) => {
 
 var probe = async (host) => {
     try {
-        const response = await fetch(`http://${host}:${port}${API_BASE}/system/info`, {
+        const response = await fetch(`http://${host}:${port}${API_BASE}/auth/providers`, {
             signal: AbortSignal.timeout(timeoutMs)
         });
         if (!response.ok) {
             return undefined;
         }
-        const info = await response.json();
-        return info && info.service === SERVICE_NAME ? { host, ...info } : undefined;
+        const body = await response.json();
+        // shape of the public sign-in choices document
+        return body && typeof body.passwordSignIn === 'boolean' && Array.isArray(body.providers)
+            ? { host }
+            : undefined;
     } catch {
         return undefined;
     }
@@ -97,7 +100,7 @@ var scan = async (hosts) => {
             const result = await probe(hosts[next++]);
             if (result) {
                 found.push(result);
-                console.log(`  found http://${result.host}:${port}  version ${result.version}, up since ${result.startedAt}`);
+                console.log(`  found http://${result.host}:${port}`);
             }
         }
     };
@@ -107,16 +110,20 @@ var scan = async (hosts) => {
 
 (async () => {
     const local = !process.argv.includes('--subnet');
-    const subnets = local ? localSubnets() : [givenSubnet(argValue('--subnet'))];
-    const hosts = [...new Set([...(local ? ['localhost'] : []), ...subnets.flatMap(hostsIn)])];
-    const scanned = [...(local ? ['localhost'] : []), ...subnets.map((s) => `${s.cidr} (${s.name})`)];
-    console.log(`scanning ${hosts.length} addresses in ${scanned.join(', ')} on port ${port}`);
+    const targets = local
+        ? [{ name: 'loopback', hosts: ['127.0.0.1', 'localhost'] }, ...localSubnets().map((net) => ({ name: net.name, hosts: hostsIn(net) }))]
+        : [{ name: 'given', hosts: hostsIn(givenSubnet(argValue('--subnet'))) }];
 
-    const started = Date.now();
-    const found = await scan(hosts);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    console.log(found.length === 0
-        ? `no pool controller servers found (${seconds}s)`
-        : `found ${found.length} pool controller server${found.length === 1 ? '' : 's'} (${seconds}s)`);
-    process.exit(found.length === 0 ? 1 : 0);
+    console.log(`scanning port ${port}${local ? ' on this machine and its networks' : ''}…`);
+    let total = 0;
+    for (const target of targets) {
+        if (target.name !== 'loopback' && target.name !== 'given') {
+            console.log(`${target.name}: ${target.hosts.length} hosts`);
+        }
+        total += (await scan(target.hosts)).length;
+    }
+    if (total === 0) {
+        console.log('none found');
+        process.exit(1);
+    }
 })();

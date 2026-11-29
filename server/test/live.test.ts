@@ -4,7 +4,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
-const { startServer, commission, account, eventually } = require('./helpers/server');
+const {startServer, commission, account, eventually, bindToken } = require('./helpers/server');
 
 describe('live updates', () => {
     let server: any;
@@ -32,7 +32,11 @@ describe('live updates', () => {
         server = await startServer({ database: 'PoolRestTest-live' });
         token = await account(server.api, await commission(server.api), 'operator', 'user');
         // the apps connect straight over a WebSocket, without the polling transport first
-        socket = io(`http://127.0.0.1:${server.port}`, { transports: ['websocket'], reconnection: false });
+        socket = io(`http://127.0.0.1:${server.port}`, {
+            transports: ['websocket'],
+            reconnection: false,
+            auth: { token }
+        });
         socket.onAny((kind: any, payload: any) => received.push({ kind, payload }));
         await new Promise((resolve, reject) => {
             socket.once('connect', resolve);
@@ -58,7 +62,7 @@ describe('live updates', () => {
         assert.ok(readings.every((entry: any) => entry.category === 'status' && !Number.isNaN(Date.parse(entry.timestamp))));
         assert.ok(names.every((name: any) => !name.startsWith('unknown')), 'unidentified bits are left out');
 
-        const status = (await server.api('GET', '/status')).body;
+        const status = (await server.api('GET', '/status', { token })).body;
         const lights = status.find((entry: any) => entry.name === 'lights');
         assert.equal(Boolean(lights.value), true, 'the push matches what GET /status now says');
     });
@@ -92,6 +96,7 @@ describe('live updates', () => {
         const pushes: any[] = [];
         let joined: any;
         const live = new LiveConnection(liveUrl({ protocol: 'http:', host: `127.0.0.1:${web.address().port}` }), {
+            auth: () => token,
             onEvent: (name: any, data: any) => pushes.push({ name, data }),
             onStateChange: (isLive: any) => isLive && joined()
         });

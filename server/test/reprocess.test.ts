@@ -4,7 +4,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { startServer, commission, account, eventually } = require('./helpers/server');
+const {startServer, commission, account, eventually, bindToken } = require('./helpers/server');
 const { stuff } = require('../protocol/parse');
 
 const MINUTE_MS = 60 * 1000;
@@ -58,8 +58,8 @@ describe('reprocessing history', () => {
 
     before(async () => {
         server = await startServer({ database: 'PoolRestTest-reprocess', driver: 'none', args: ['--no-jobs'] });
-        api = server.api;
-        admin = await commission(api);
+        admin = await commission(server.api);
+        api = bindToken(server.api, admin);
         viewer = await account(api, admin, 'watcher', 'viewer');
         connection = await mongoose.createConnection(server.uri).asPromise();
         events = connection.db.collection('events');
@@ -101,7 +101,7 @@ describe('reprocessing history', () => {
     });
 
     it('is only for admins, and checks what it is asked', async () => {
-        assert.equal((await api('POST', '/system/reprocess', { body: first })).status, 401);
+        assert.equal((await api('POST', '/system/reprocess', { token: null, body: first })).status, 401);
         assert.equal((await api('POST', '/system/reprocess', { token: viewer, body: first })).status, 403);
         assert.equal((await api('GET', '/system/reprocess', { token: viewer })).status, 403);
         assert.equal((await api('POST', '/system/reprocess', { token: admin, body: { ...first, eventTypes: ['action'] } })).status, 400);

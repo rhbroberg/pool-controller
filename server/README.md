@@ -59,13 +59,17 @@ To find servers on your local network:
     npm run find-servers -- --port 8080   # another port
 
 The apps get changes the moment the controller reports them from socket.io, on the same port
-at `/socket.io/`. Two events, each without signing in:
+at `/socket.io/`. The handshake needs the same signed-in `x-auth` token as the REST API (Socket.IO
+`auth.token`, or an `x-auth` header). Events:
 
  - `readings` `{ readings: [...] }`: entries as `GET /status` reports them; every switch when one
    changes, or the display readings that changed
  - `heating`: what `GET /heating` answers, once something it depends on changes
+ - `tasks`: what `GET /tasks` answers
+ - `eventLog`: one new event-log row as `GET /events` returns it
 
-The apps still poll, every minute while these arrive and every 15 seconds otherwise.
+The apps still poll, every minute while these arrive and every 15 seconds otherwise. Every REST
+read also needs a signed-in account (viewer or above); only sign-in and OAuth bootstrap stay public.
 
 ## Heating estimates
 

@@ -3,7 +3,7 @@
 // keeps them in memory until the server can read the controller's own.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, commission } = require('./helpers/server');
+const { startServer, commission, bindToken } = require('./helpers/server');
 
 describe('without a controller', () => {
     let server: any;
@@ -12,8 +12,8 @@ describe('without a controller', () => {
 
     before(async () => {
         server = await startServer({ database: 'PoolRestTest-standalone', driver: 'none' });
-        api = server.api;
-        token = await commission(api);
+        token = await commission(server.api);
+        api = bindToken(server.api, token);
     });
 
     after(async () => {

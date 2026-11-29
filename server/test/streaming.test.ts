@@ -3,15 +3,21 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
-const { startServer } = require('./helpers/server');
+const { startServer, commission } = require('./helpers/server');
 
 describe('streaming', () => {
     let server: any;
     let socket: any;
+    let token: any;
 
     before(async () => {
         server = await startServer({ database: 'PoolRestTest-streaming' });
-        socket = io(`http://127.0.0.1:${server.port}`, { transports: ['websocket'], reconnection: false });
+        token = await commission(server.api);
+        socket = io(`http://127.0.0.1:${server.port}`, {
+            transports: ['websocket'],
+            reconnection: false,
+            auth: { token }
+        });
         await new Promise((resolve, reject) => {
             socket.once('connect', resolve);
             socket.once('connect_error', reject);
@@ -31,19 +37,11 @@ describe('streaming', () => {
         assert.match(await response.text(), /socket\.io/i);
     });
 
-    it('streams controller frames to connected clients', async () => {
-        const message: any = await new Promise((resolve: any) => {
-            const received = (cleartext: any) => {
-                socket.off('info', received);
-                socket.off('status', received);
-                resolve(JSON.parse(cleartext));
-            };
-            socket.on('info', received);
-            socket.on('status', received);
-        });
-        assert.ok(['info', 'status'].includes(message.kind));
-        assert.ok(message.text);
-        assert.ok(Number.isInteger(message.timestamp), 'timestamp is epoch milliseconds');
+    it('refuses a socket without a signed-in token', async () => {
+        const bare = io(`http://127.0.0.1:${server.port}`, { transports: ['websocket'], reconnection: false });
+        const err: any = await new Promise((resolve) => bare.once('connect_error', resolve));
+        bare.close();
+        assert.match(String(err && err.message), /sign in/i);
     });
 
     it('acknowledges a client joining the data stream', async () => {

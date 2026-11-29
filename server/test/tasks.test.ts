@@ -3,7 +3,7 @@
 // time) and spa party, against the simulated controller.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, commission, account, reading, eventually } = require('./helpers/server');
+const { startServer, commission, account, bindToken, reading, eventually } = require('./helpers/server');
 
 const SLOW = { timeoutMs: 60000, intervalMs: 250 };
 
@@ -27,9 +27,9 @@ describe('tasks', () => {
             args: ['--no-jobs'],
             env: { POOL_TASK_TICK_MS: '500' }
         });
-        api = server.api;
-        admin = await commission(api);
-        viewer = await account(api, admin, 'onlooker', 'viewer');
+        admin = await commission(server.api);
+        viewer = await account(server.api, admin, 'onlooker', 'viewer');
+        api = bindToken(server.api, admin);
         // the heater key only works once the panel has shown the heater's mode
         await settle(async () => typeof (await reading(api, 'heater1 mode')) === 'number', 'the heater mode to show');
     });

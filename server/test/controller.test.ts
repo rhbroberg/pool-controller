@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const jsyaml = require('js-yaml');
-const { startServer, commission, account, reading, eventually } = require('./helpers/server');
+const { startServer, commission, account, bindToken, reading, eventually } = require('./helpers/server');
 
 const spec = jsyaml.safeLoad(fs.readFileSync(path.join(__dirname, '../api/openapi.yaml'), 'utf8'));
 
@@ -26,9 +26,9 @@ describe('controller', () => {
 
     before(async () => {
         server = await startServer({ database: 'PoolRestTest-controller' });
-        api = server.api;
-        const admin = await commission(api);
-        token = await account(api, admin, 'operator', 'user');
+        const admin = await commission(server.api);
+        token = await account(server.api, admin, 'operator', 'user');
+        api = bindToken(server.api, token);
     });
 
     after(async () => {

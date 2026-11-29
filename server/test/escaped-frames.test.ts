@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const mongoose = require('mongoose');
-const { startServer, commission, account, reading, eventually } = require('./helpers/server');
+const {startServer, commission, account, reading, eventually, bindToken } = require('./helpers/server');
 const { stuff } = require('../protocol/parse');
 
 // a wireless remote screen recorded on 2020-07-19: air 102°F, its checksum 08 10 sent as 08 10 00
@@ -38,9 +38,9 @@ describe('escaped frames', () => {
             WIRELESS_AIR
         ]));
         server = await startServer({ database: 'PoolRestTest-escaped', capture });
-        api = server.api;
-        const admin = await commission(api);
-        token = await account(api, admin, 'operator', 'user');
+        const admin = await commission(server.api);
+        token = await account(server.api, admin, 'operator', 'user');
+        api = bindToken(server.api, token);
         connection = await mongoose.createConnection(server.uri).asPromise();
     });
 

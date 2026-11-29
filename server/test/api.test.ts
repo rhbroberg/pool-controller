@@ -2,7 +2,7 @@
 // How the REST API answers requests it refuses, and the documents it serves describing itself.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, commission, account } = require('./helpers/server');
+const {startServer, commission, account, bindToken } = require('./helpers/server');
 
 describe('api', () => {
     let server: any;
@@ -18,9 +18,9 @@ describe('api', () => {
 
     before(async () => {
         server = await startServer({ database: 'PoolRestTest-api', driver: 'none' });
-        api = server.api;
-        const admin = await commission(api);
-        viewerToken = await account(api, admin, 'viewer', 'viewer');
+        const admin = await commission(server.api);
+        viewerToken = await account(server.api, admin, 'viewer', 'viewer');
+        api = bindToken(server.api, viewerToken);
     });
 
     after(async () => {
@@ -29,7 +29,8 @@ describe('api', () => {
 
     describe('refusals', () => {
         it('asks a client without a token to sign in', async () => {
-            refusal(await api('PUT', '/devices/lights/true'), 401, /sign in/);
+            refusal(await api('PUT', '/devices/lights/true', { token: null }), 401, /sign in/);
+            refusal(await api('GET', '/status', { token: null }), 401, /sign in/);
         });
 
         it('names the role that lacks a privilege', async () => {

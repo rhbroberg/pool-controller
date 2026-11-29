@@ -4,7 +4,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { startServer, commission, account, eventually } = require('./helpers/server');
+const {startServer, commission, account, eventually, bindToken } = require('./helpers/server');
 const { startWeatherServices, TODAY } = require('./helpers/weather-services');
 const { condition } = require('../utils/weatherCodes');
 
@@ -52,8 +52,8 @@ describe('weather', () => {
             args: ['--no-jobs'],
             env: { TZ: NEW_YORK, ...services.env }
         });
-        api = server.api;
-        admin = await commission(api);
+        admin = await commission(server.api);
+        api = bindToken(server.api, admin);
         viewer = await account(api, admin, 'watcher', 'viewer');
         connection = await mongoose.createConnection(server.uri).asPromise();
     });

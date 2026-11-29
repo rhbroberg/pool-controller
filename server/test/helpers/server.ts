@@ -22,7 +22,7 @@ export type ApiResult = {
 export type ApiClient = (
     method: string,
     route: string,
-    opts?: { token?: string; body?: unknown }
+    opts?: { token?: string | null; body?: unknown }
 ) => Promise<ApiResult>;
 
 export type TestServer = {
@@ -138,7 +138,7 @@ var startServer = async ({
     };
 
     try {
-        await eventually(async () => (await api('GET', '/system/info')).status === 200,
+        await eventually(async () => (await api('GET', '/auth/providers')).status === 200,
             { timeoutMs: STARTUP_MS, message: 'the server to start' });
     } catch (e) {
         child.kill('SIGKILL');
@@ -190,6 +190,16 @@ var account = async (api: ApiClient, adminToken: string, name: string, role: str
 };
 
 /**
+ * an API client that sends `token` unless the call passes its own (or `token: null` for no
+ * header, when testing 401s)
+ **/
+var bindToken = (api: ApiClient, token: string): ApiClient =>
+    (method, route, opts = {}) => api(method, route, {
+        ...opts,
+        token: opts.token === null ? undefined : (opts.token ?? token)
+    } as any);
+
+/**
  * the latest value of one reading from GET /status; switches, which it reports as 1 or 0, as
  * true or false
  **/
@@ -202,4 +212,4 @@ var reading = async (api: ApiClient, name: string) => {
     return found.category === 'status' ? Boolean(found.value) : found.value;
 };
 
-export { startServer, commission, account, reading, eventually, sleep };
+export { startServer, commission, account, bindToken, reading, eventually, sleep };

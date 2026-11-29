@@ -5,7 +5,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { startServer, commission, account } = require('./helpers/server');
+const {startServer, commission, account, bindToken } = require('./helpers/server');
 const tz = require('../utils/timezone');
 
 const HOUR_MS = 3600 * 1000;
@@ -131,8 +131,8 @@ describe('long history', () => {
             args: ['--no-jobs'],
             env: { TZ: NEW_YORK, ROLLUP_BUDGET_MS: '120000' }
         });
-        api = server.api;
-        admin = await commission(api);
+        admin = await commission(server.api);
+        api = bindToken(server.api, admin);
         viewer = await account(api, admin, 'watcher', 'viewer');
 
         connection = await mongoose.createConnection(server.uri).asPromise();

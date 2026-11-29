@@ -3,7 +3,7 @@
 // linking a service to an existing account, and turning password sign-in off.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, commission } = require('./helpers/server');
+const {startServer, commission, bindToken } = require('./helpers/server');
 const { startIssuer } = require('./helpers/oidc-issuer');
 
 const alice = { sub: 'alice-1', email: 'alice@example.com', name: 'Alice Example' };
@@ -63,8 +63,8 @@ describe('external sign-in', () => {
     before(async () => {
         issuer = await startIssuer();
         server = await startServer({ database: 'PoolRestTest-external-auth', env: { OIDC_ALLOW_INSECURE: '1' } });
-        api = server.api;
-        adminToken = await commission(api);
+        adminToken = await commission(server.api);
+        api = bindToken(server.api, adminToken);
     });
 
     after(async () => {
@@ -87,7 +87,7 @@ describe('external sign-in', () => {
 
     describe('setting up a service', () => {
         it('only admins see or change the sign-in settings', async () => {
-            assert.equal((await api('GET', '/system/sign-in')).status, 401);
+            assert.equal((await api('GET', '/system/sign-in', { token: null })).status, 401);
             const viewer = await api('POST', '/users', { token: adminToken, body: { email: 'looker', password: 'looker-password', role: 'viewer' } });
             assert.equal(viewer.status, 200);
             const login = await api('POST', '/users/login', { body: { email: 'looker', password: 'looker-password' } });

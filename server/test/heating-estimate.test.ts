@@ -4,7 +4,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { startServer, commission, account, reading, eventually } = require('./helpers/server');
+const {startServer, commission, account, reading, eventually, bindToken } = require('./helpers/server');
 const { START, TRUTH, simulate, cyclePlan, DAY } = require('./helpers/heating-history');
 
 const DAYS = 120;
@@ -39,8 +39,8 @@ describe('heating estimates', () => {
             args: ['--no-jobs'],
             env: { POOL_ESTIMATE_SETTLE_MINUTES: '0.05' }
         });
-        api = server.api;
-        admin = await commission(api);
+        admin = await commission(server.api);
+        api = bindToken(server.api, admin);
         viewer = await account(api, admin, 'watcher', 'viewer');
         connection = await mongoose.createConnection(server.uri).asPromise();
         const events = connection.db.collection('events');
@@ -73,7 +73,7 @@ describe('heating estimates', () => {
     });
 
     it('is for admins to change', async () => {
-        assert.equal((await api('POST', '/heating/model/scan', { body: {} })).status, 401);
+        assert.equal((await api('POST', '/heating/model/scan', { token: null, body: {} })).status, 401);
         assert.equal((await api('POST', '/heating/model/scan', { token: viewer, body: {} })).status, 403);
         assert.equal((await api('GET', '/heating/model/scan', { token: viewer })).status, 403);
         assert.equal((await api('GET', '/heating/model/scan/windows', { token: viewer })).status, 403);
@@ -279,10 +279,10 @@ describe('heating estimates', () => {
     it('is forgotten with the rest of the history in a factory reset', async () => {
         const reset = await api('POST', '/system/factory-reset', { token: admin });
         assert.equal(reset.status, 200, reset.text);
-        const model = await eventually(async () => {
-            const response = await api('GET', '/heating/model');
-            return response.body.model === null ? response : undefined;
-        }, { message: 'the model to be forgotten' });
+        // the previous admin token is gone; commission the default account to read again
+        const token = await commission(server.api, 'after-reset', 'after-reset-password');
+        const model = await server.api('GET', '/heating/model', { token });
         assert.equal(model.status, 200);
+        assert.equal(model.body.model, null);
     });
 });
