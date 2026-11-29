@@ -13,7 +13,8 @@ var logger = log4js.getLogger();
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_POINTS = 2000;
 const MIN_POINTS = 10;
-const MAX_POINTS = 5000;
+// hard cap; clients can ask for less. Kept at the default so a single call cannot ask for 5000.
+const MAX_POINTS = 2000;
 const MAX_NAMES = 16;
 const MAX_AVAILABILITY_DAYS = 1500;
 // bucket lengths in seconds; a window is bucketed at the shortest that keeps it within maxPoints
