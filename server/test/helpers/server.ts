@@ -107,7 +107,16 @@ var startServer = async ({
     }
     const child: ChildProcess = spawn(process.execPath, args, {
         cwd: SERVER_DIR,
-        env: { ...process.env, NODE_ENV: 'test', PORT: String(port), MONGODB_URI: uri, JWT_SECRET: 'rest-api-tests', ...extraEnv },
+        env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            PORT: String(port),
+            MONGODB_URI: uri,
+            JWT_SECRET: 'rest-api-tests',
+            // tests that hit /docs expect it; a production compose leaves this unset
+            POOL_ENABLE_API_DOCS: '1',
+            ...extraEnv
+        },
         stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';

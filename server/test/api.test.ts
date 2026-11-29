@@ -79,7 +79,7 @@ describe('api', () => {
     });
 
     describe('documentation', () => {
-        it('serves the OpenAPI document', async () => {
+        it('serves the OpenAPI document when enabled', async () => {
             const response = await fetch(`http://127.0.0.1:${server.port}/api-docs`);
             assert.equal(response.status, 200);
             const doc = await response.json();
@@ -87,10 +87,30 @@ describe('api', () => {
             assert.equal((doc as any).servers[0].url, '/rhbroberg/pool-api/1.0.0');
         });
 
-        it('serves Swagger UI', async () => {
+        it('serves Swagger UI when enabled', async () => {
             const response = await fetch(`http://127.0.0.1:${server.port}/docs/`);
             assert.equal(response.status, 200);
             assert.match(await response.text(), /Swagger UI/);
         });
+    });
+});
+
+describe('documentation off by default', () => {
+    let server: any;
+
+    before(async () => {
+        server = await startServer({
+            database: 'PoolRestTest-docs-off',
+            env: { POOL_ENABLE_API_DOCS: '' }
+        });
+    });
+
+    after(async () => {
+        await server.stop();
+    });
+
+    it('does not serve /docs or /api-docs without POOL_ENABLE_API_DOCS=1', async () => {
+        assert.equal((await fetch(`http://127.0.0.1:${server.port}/api-docs`)).status, 404);
+        assert.equal((await fetch(`http://127.0.0.1:${server.port}/docs/`)).status, 404);
     });
 });

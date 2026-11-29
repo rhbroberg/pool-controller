@@ -28,6 +28,7 @@ committed file:
   `x-pool-bootstrap` header when signing in as the uncommissioned `admin` account, so guessing
   `admin`/`admin` alone cannot take over a fresh install. Once the account is renamed it is not
   needed again; clear it from the environment after commissioning if you like.
+- `POOL_ENABLE_API_DOCS=1` serves `/docs` and `/api-docs`; leave unset in production.
 
 On the Pi:
 

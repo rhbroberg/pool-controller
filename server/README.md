@@ -6,9 +6,9 @@ A raspberry pi zero is not quite fast enough to reliably send the control signal
 
 Hayward command documentation is here: https://commerce.hayward-pool-assets.com/magento/2025/AQ-CO-SERIAL/092329C_RevB_6861.pdf
 
-A REST api is generated/maintained by swagger. The server listens on port 3000; the api is present at
-
-http://localhost:3000/docs
+A REST api is generated/maintained by swagger. The server listens on port 3000. Swagger UI at
+`/docs` (and the OpenAPI JSON at `/api-docs`) is off unless `POOL_ENABLE_API_DOCS=1` — leave that
+unset on an internet-facing host.
 
 Under docker compose the service is only reachable through Caddy, which serves it as https on port 443 through the web service, with a Let's Encrypt certificate proved through DNS; see ../docker/README.md.
 

@@ -90,8 +90,12 @@ var initializeServer = (cb: (app: any, server: any) => void) => {
     const app = express();
     app.disable('x-powered-by');
 
-    app.get('/api-docs', (req: any, res: any) => res.json(apiDoc));
-    app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiDoc));
+    // the OpenAPI document and Swagger UI map the whole attack surface; leave them off unless
+    // an operator opts in with POOL_ENABLE_API_DOCS=1 (tests do)
+    if (process.env.POOL_ENABLE_API_DOCS === '1') {
+        app.get('/api-docs', (req: any, res: any) => res.json(apiDoc));
+        app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiDoc));
+    }
 
     app.use(express.json());
     // some sign-in services, Apple's among them, post their answer back as a form
@@ -111,7 +115,9 @@ var initializeServer = (cb: (app: any, server: any) => void) => {
 
     server.listen(serverPort, function() {
         console.log('Your server is listening on port %d (http://localhost:%d)', serverPort, serverPort);
-        console.log('Swagger-ui is available on http://localhost:%d/docs', serverPort);
+        if (process.env.POOL_ENABLE_API_DOCS === '1') {
+            console.log('Swagger-ui is available on http://localhost:%d/docs', serverPort);
+        }
     });
 };
 
