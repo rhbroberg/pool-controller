@@ -81,7 +81,9 @@ export function getUser(req: AuthedRequest, res: Response) {
 
 export function loginUser(req: AuthedRequest, res: Response) {
     const credentials = swaggerValue<{ email?: string }>(req, 'credentials') || {};
-    guardedSignIn(req, res, credentials.email, () => UserManagement.loginUser(credentials));
+    const header = req.headers['x-pool-bootstrap'];
+    const bootstrap = Array.isArray(header) ? header[0] : header;
+    guardedSignIn(req, res, credentials.email, () => UserManagement.loginUser(credentials, bootstrap));
 };
 
 export function changeCredentials(req: AuthedRequest, res: Response) {

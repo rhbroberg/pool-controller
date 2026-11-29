@@ -19,22 +19,26 @@ Node does, though it isn't on the `PATH`:
 `docker compose exec pool /nodejs/bin/node -e 'console.log(process.version)'`. For a shell, put
 the base image's `:debug` tag, which adds busybox, on the Dockerfile's last `FROM` and rebuild.
 
-Settings are in `.env`. The two secrets come from the shell that runs `docker compose`, never a
+Settings are in `.env`. The secrets come from the shell that runs `docker compose`, never a
 committed file:
 
-- `POOL_JWT_SECRET` signs login tokens.
+- `POOL_JWT_SECRET` signs login tokens (they expire after `POOL_JWT_TTL`, default 30 days).
 - `POOL_HE_DDNS_KEY` is the dynamic DNS key of the `_acme-challenge` TXT record (below).
+- `POOL_BOOTSTRAP_TOKEN` (optional but recommended on a reachable host) must be sent as the
+  `x-pool-bootstrap` header when signing in as the uncommissioned `admin` account, so guessing
+  `admin`/`admin` alone cannot take over a fresh install. Once the account is renamed it is not
+  needed again; clear it from the environment after commissioning if you like.
 
 On the Pi:
 
-    export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=...
+    export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=... POOL_BOOTSTRAP_TOKEN=...
     make up        # docker compose build --pull, then up -d
     make logs
     make down
 
 Or pull images built elsewhere (below) instead of building on the Pi:
 
-    export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=...
+    export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=... POOL_BOOTSTRAP_TOKEN=...
     make up-pull   # docker compose pull, then up -d
 
 ### Debugging the pool server on the Pi without rebuilding

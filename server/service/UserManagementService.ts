@@ -27,6 +27,26 @@ var requireJwtSecret = () => {
 
 var fail = (code: any, message: any) => utils.respondWithCode(code, { code: code, message: message });
 
+/**
+ * when POOL_BOOTSTRAP_TOKEN is set, the uncommissioned default admin may only sign in with that
+ * value as the x-pool-bootstrap header — so guessing admin/admin alone cannot take over a fresh host
+ **/
+var requireBootstrapForDefaultAdmin = (user: any, bootstrap: string | undefined) => {
+    const expected = process.env.POOL_BOOTSTRAP_TOKEN;
+    if (!expected) {
+        return;
+    }
+    if (!(user.mustChangeCredentials && user.email === DEFAULT_ADMIN_NAME)) {
+        return;
+    }
+    const given = bootstrap || '';
+    const want = Buffer.from(expected);
+    const got = Buffer.from(given);
+    if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) {
+        throw fail(401, 'this server needs its bootstrap token to commission the admin account');
+    }
+};
+
 var describe = (user: any) => user.describe();
 
 var checkName = (name: any) => {
@@ -292,7 +312,7 @@ export async function getUser(user: any) {
  * returns User with a token to send as the x-auth header; mustChangeCredentials means the
  * token is only good for changeCredentials until the account is renamed
  **/
-export async function loginUser(credentials: any) {
+export async function loginUser(credentials: any, bootstrap?: string) {
     requireJwtSecret();
     if (!externalAuth.passwordSignInAllowed()) {
         throw fail(403, 'password sign-in is turned off here; sign in with one of the services instead');
@@ -305,6 +325,7 @@ export async function loginUser(credentials: any) {
         throw fail(401, 'incorrect name or password');
     }
     await refuseInactive(user);
+    requireBootstrapForDefaultAdmin(user, bootstrap);
 
     user.recordSignIn();
     const token = await user.generateAuthToken();

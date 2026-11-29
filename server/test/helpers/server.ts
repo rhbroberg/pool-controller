@@ -22,7 +22,7 @@ export type ApiResult = {
 export type ApiClient = (
     method: string,
     route: string,
-    opts?: { token?: string | null; body?: unknown }
+    opts?: { token?: string | null; body?: unknown; headers?: Record<string, string> }
 ) => Promise<ApiResult>;
 
 export type TestServer = {
@@ -117,8 +117,8 @@ var startServer = async ({
         child.on('exit', (code, signal) => resolve({ code, signal })));
 
     const base = `http://127.0.0.1:${port}${API_BASE}`;
-    const api: ApiClient = async (method, route, { token, body } = {}) => {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    const api: ApiClient = async (method, route, { token, body, headers: extraHeaders } = {}) => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', ...extraHeaders };
         if (token) {
             headers['x-auth'] = token;
         }
