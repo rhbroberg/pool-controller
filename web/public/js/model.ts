@@ -353,7 +353,7 @@ export const canControl = (role: string | null | undefined) => role === 'user' |
 export const isAdmin = (role: string | null | undefined) => role === 'admin';
 
 export const DEFAULT_ADMIN = 'admin';
-export const MINIMUM_PASSWORD_LENGTH = 6;
+export const MINIMUM_PASSWORD_LENGTH = 12;
 /** how long a guest lasts unless an admin picks otherwise, as the server has it */
 export const GUEST_DAYS = 7;
 

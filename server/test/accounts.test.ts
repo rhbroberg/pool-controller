@@ -72,11 +72,14 @@ describe('accounts', () => {
                 'accounts are listed without secrets');
         });
 
-        it('rejects duplicate names, short passwords and unknown roles', async () => {
+        it('rejects duplicate names, short or common passwords and unknown roles', async () => {
             const duplicate = await api('POST', '/users', { token: adminToken, body: { email: 'viewer', password: 'whatever-pass', role: 'viewer' } });
             assert.equal(duplicate.status, 409);
             const short = await api('POST', '/users', { token: adminToken, body: { email: 'shorty', password: 'abc', role: 'viewer' } });
             assert.equal(short.status, 400);
+            const common = await api('POST', '/users', { token: adminToken, body: { email: 'common', password: 'password1234', role: 'viewer' } });
+            assert.equal(common.status, 400);
+            assert.match(common.body.message, /less common/i);
             const role = await api('POST', '/users', { token: adminToken, body: { email: 'boss', password: 'boss-password', role: 'owner' } });
             assert.equal(role.status, 400);
         });

@@ -114,10 +114,10 @@ describe('weather', () => {
 describe('passwords', () => {
     it('explains a short or mismatched password once something is typed', () => {
         assert.equal(passwordProblem('', ''), null);
-        assert.match(passwordProblem('abc', '')!, /at least 6/);
-        assert.match(passwordProblem('abcdef', 'abcdeg')!, /match/);
-        assert.equal(passwordAcceptable('abcdef', 'abcdef'), true);
-        assert.equal(passwordAcceptable('abcdef', ''), false);
+        assert.match(passwordProblem('abc', '')!, /at least 12/);
+        assert.match(passwordProblem('long-enough-1', 'long-enough-2')!, /match/);
+        assert.equal(passwordAcceptable('long-enough-1', 'long-enough-1'), true);
+        assert.equal(passwordAcceptable('long-enough-1', ''), false);
     });
 });
 

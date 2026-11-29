@@ -241,7 +241,7 @@ public nonisolated struct GuestLink: Equatable, Sendable {
 
 /// Shared rules for new passwords, matching the server's.
 public enum PasswordRules {
-    public static let minimumLength = 6
+    public static let minimumLength = 12
 
     /// Why `password` and `confirmation` can't be used yet, once something has been typed.
     public static func problem(_ password: String, confirmation: String) -> String? {

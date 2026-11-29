@@ -36,7 +36,7 @@ var UserSchema = new mongoose.Schema({
         required: function(this: { identities?: unknown[]; setupCode?: string }) {
             return (!this.identities || this.identities.length === 0) && !this.setupCode;
         },
-        minlength: 6
+        minlength: 12
     },
     // a guest's one-time code, in the link and QR code that let it in to set its own password;
     // kept readable so an admin can show the QR code again, and gone once the password is set

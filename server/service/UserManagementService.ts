@@ -10,7 +10,12 @@ import * as externalAuth from './ExternalAuthService';
 import log4js from 'log4js';
 var logger = log4js.getLogger();
 
-const MINIMUM_PASSWORD_LENGTH = 6;
+const MINIMUM_PASSWORD_LENGTH = 12;
+// names that are always refused even at the minimum length
+const BANNED_PASSWORDS = new Set([
+    'admin', 'password', 'password123', 'password1234', '123456789012', 'qwertyuiop12',
+    'letmein12345', 'changeme1234', 'poolpassword', 'defaultadmin'
+]);
 // these would collide with the /users/me, /users/login, /users/requests, /users/invitations,
 // /users/guests and /users/archived routes
 const RESERVED_NAMES = ['me', 'login', 'requests', 'invitations', 'guests', 'archived'];
@@ -59,8 +64,11 @@ var checkName = (name: any) => {
 };
 
 var checkPassword = (password: any) => {
-    if (!password || password.length < MINIMUM_PASSWORD_LENGTH || password === DEFAULT_ADMIN_PASSWORD) {
+    if (!password || password.length < MINIMUM_PASSWORD_LENGTH) {
         throw fail(400, `choose a password of at least ${MINIMUM_PASSWORD_LENGTH} characters`);
+    }
+    if (password === DEFAULT_ADMIN_PASSWORD || BANNED_PASSWORDS.has(String(password).toLowerCase())) {
+        throw fail(400, 'choose a less common password');
     }
 };
 
