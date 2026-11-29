@@ -266,6 +266,27 @@ The server works out the redirect address from Caddy's `X-Forwarded-Host` and
 `X-Forwarded-Proto` headers. If a different proxy in front gets it wrong, set
 `POOL_PUBLIC_URL=https://<name>` in `.env`.
 
+## Networks
+
+Caddy sits on a `frontend` network with the web service; the pool server and Mongo sit on
+`backend`. Web bridges both so it can proxy to pool. Caddy cannot reach mongo (or pool) directly.
+
+## MongoDB authentication (optional)
+
+By default mongo accepts connections on the backend network with no password — fine while only
+the pool container can reach it. To require SCRAM credentials, layer
+`docker-compose.mongo-auth.yml` on a **fresh** data directory (or after creating the user by hand
+on an existing one):
+
+    export POOL_MONGO_USER=pool
+    export POOL_MONGO_PASSWORD='...'
+    export POOL_MONGODB_URI='mongodb://pool:...@mongo:27017/Pool?authSource=admin'
+    docker compose -f docker-compose.yml -f docker-compose.mongo-auth.yml up -d
+
+`MONGO_INITDB_*` is ignored once `/data/db` already has files; for a live Pi, create the root
+user with `mongo`/`mongosh` while anonymous access still works, then switch the URI and recreate
+`pool` and `mongo`.
+
 ## MongoDB on a Raspberry Pi 4
 
 MongoDB 5.0 and later need an ARMv8.2 CPU, which a Pi 4 lacks, and 4.4 releases after 4.4.18 stop

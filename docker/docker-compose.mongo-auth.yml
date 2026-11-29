@@ -1,0 +1,18 @@
+# Optional overlay: MongoDB with a root user, and the pool URI that uses it. Only takes effect on
+# an empty data directory (MONGO_INITDB_* is ignored once /data/db already has files). For an
+# existing anonymous volume, create the user by hand or wipe the data after a backup.
+#
+#   export POOL_MONGO_USER=pool POOL_MONGO_PASSWORD='...' \
+#     POOL_MONGODB_URI='mongodb://pool:...@mongo:27017/Pool?authSource=admin'
+#   docker compose -f docker-compose.yml -f docker-compose.mongo-auth.yml up -d
+#
+# Keep the password out of committed files; the URI must URL-encode special characters.
+services:
+  mongo:
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${POOL_MONGO_USER:?set POOL_MONGO_USER}
+      - MONGO_INITDB_ROOT_PASSWORD=${POOL_MONGO_PASSWORD:?set POOL_MONGO_PASSWORD}
+
+  pool:
+    environment:
+      - MONGODB_URI=${POOL_MONGODB_URI:?set POOL_MONGODB_URI to mongodb://USER:PASS@mongo:27017/Pool?authSource=admin}

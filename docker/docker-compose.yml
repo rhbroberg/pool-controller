@@ -26,6 +26,8 @@ services:
       # certificates, keys and the ACME account; losing them means asking the CA again
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - frontend
     logging:
       options:
         max-size: "4m"
@@ -47,6 +49,9 @@ services:
       - pool
     expose:
       - "80"
+    networks:
+      - frontend
+      - backend
     logging:
       options:
         max-size: "4m"
@@ -75,6 +80,8 @@ services:
       - POOL_FORCE_PASSWORD_SIGNIN=${POOL_FORCE_PASSWORD_SIGNIN:-}
       # where sign-in services send the browser back; normally worked out from the proxies' headers
       - POOL_PUBLIC_URL=${POOL_PUBLIC_URL:-}
+      # override when mongo uses a password (see docker-compose.mongo-auth.yml)
+      - MONGODB_URI=${POOL_MONGODB_URI:-mongodb://mongo:27017/Pool}
     depends_on:
       mongo:
         condition: service_healthy
@@ -87,12 +94,14 @@ services:
     volumes:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
+    networks:
+      - backend
     logging:
       options:
         max-size: "50m"
         max-file: "3"
 
-  # reached only by the pool service, on the compose network; no port is published
+  # reached only by the pool service, on the backend network; no port is published
   mongo:
     # 5.0 and later need an ARMv8.2 CPU, which a Raspberry Pi 4 lacks, and 4.4 releases after
     # 4.4.18 stop on it with an illegal instruction
@@ -114,6 +123,8 @@ services:
       - maxIndexBuildMemoryUsageMegabytes=100
     volumes:
       - ${POOL_MONGO_DATA:-/data/db}:/data/db
+    networks:
+      - backend
     healthcheck:
       # 4.4 has the mongo shell; 6.0 and later have only mongosh
       test: ["CMD-SHELL", "$$(command -v mongosh || command -v mongo) --quiet --eval 'quit(db.adminCommand(\"ping\").ok ? 0 : 1)'"]
@@ -125,6 +136,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+# caddy talks only to web; web talks to pool; pool talks to mongo. Compromising caddy does not
+# reach mongo directly.
+networks:
+  frontend:
+  backend:
 
 volumes:
   caddy_data:
