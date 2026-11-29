@@ -17,8 +17,10 @@ RUN xcaddy build --with github.com/caddy-dns/he@${CADDY_DNS_HE_VERSION} \
 
 FROM caddy:${CADDY_VERSION}
 # musl's fix for CVE-2026-107891 is only in edge so far; take musl from there until the base's own
-# release has 1.2.6-r6. Caddy itself is a static Go binary and doesn't load it.
+# release has 1.2.6-r6. Caddy itself is a static Go binary and doesn't load it. openssl 3.5.9-r1
+# closes CVE-2026-95691 and siblings reported against the base image's 3.5.9-r0.
 RUN apk upgrade --no-cache \
+    && apk upgrade --no-cache openssl \
     && apk upgrade --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/edge/main \
         musl musl-utils
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy

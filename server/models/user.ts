@@ -182,12 +182,19 @@ UserSchema.methods.hasScope = function(scope: string) {
     return (ROLE_SCOPES[this.role] || []).includes(scope as OAuthScope);
 };
 
+// how long a signed-in token stays good; override with POOL_JWT_TTL (jsonwebtoken duration, e.g. 7d)
+const DEFAULT_TOKEN_TTL = '30d';
+
 UserSchema.methods.generateAuthToken = function() {
     var user = this;
     var access = 'auth';
     // the random id keeps two sign-ins in the same second from sharing a token, so signing one
-    // out leaves the other signed in
-    var token = jwt.sign({ _id: user._id.toHexString(), access, jti: crypto.randomUUID() }, process.env.JWT_SECRET as string).toString();
+    // out leaves the other signed in; exp keeps a stolen x-auth from lasting forever
+    var token = jwt.sign(
+        { _id: user._id.toHexString(), access, jti: crypto.randomUUID() },
+        process.env.JWT_SECRET as string,
+        { expiresIn: (process.env.POOL_JWT_TTL || DEFAULT_TOKEN_TTL) as jwt.SignOptions['expiresIn'] }
+    ).toString();
 
     user.tokens = user.tokens.concat({ access, token });
     return user.save().then(() => {

@@ -65,6 +65,12 @@ services:
       - NODE_ENV=docker-test
       # signs login tokens; export POOL_JWT_SECRET on the host, never commit it
       - JWT_SECRET=${POOL_JWT_SECRET}
+      # how long an x-auth token stays good (jsonwebtoken duration); default 30d
+      - POOL_JWT_TTL=${POOL_JWT_TTL:-30d}
+      # one-time secret required to sign in as the uncommissioned admin when set
+      - POOL_BOOTSTRAP_TOKEN=${POOL_BOOTSTRAP_TOKEN:-}
+      # 1 serves /docs and /api-docs; leave unset on an internet-facing host
+      - POOL_ENABLE_API_DOCS=${POOL_ENABLE_API_DOCS:-}
       # 1 lets passwords sign in even if an admin turned them off; for getting back in
       - POOL_FORCE_PASSWORD_SIGNIN=${POOL_FORCE_PASSWORD_SIGNIN:-}
       # where sign-in services send the browser back; normally worked out from the proxies' headers
