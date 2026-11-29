@@ -76,8 +76,9 @@ services:
       - POOL_BOOTSTRAP_TOKEN=${POOL_BOOTSTRAP_TOKEN:-}
       # 1 serves /docs and /api-docs; leave unset on an internet-facing host
       - POOL_ENABLE_API_DOCS=${POOL_ENABLE_API_DOCS:-}
-      # 1 lets passwords sign in even if an admin turned them off; for getting back in
+      # recovery: both must be 1 to force password sign-in when an admin turned it off
       - POOL_FORCE_PASSWORD_SIGNIN=${POOL_FORCE_PASSWORD_SIGNIN:-}
+      - POOL_ALLOW_FORCE_PASSWORD_SIGNIN=${POOL_ALLOW_FORCE_PASSWORD_SIGNIN:-}
       # where sign-in services send the browser back; normally worked out from the proxies' headers
       - POOL_PUBLIC_URL=${POOL_PUBLIC_URL:-}
       # override when mongo uses a password (see docker-compose.mongo-auth.yml)

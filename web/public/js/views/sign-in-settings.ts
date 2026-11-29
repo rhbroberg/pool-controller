@@ -75,7 +75,7 @@ export const mountSignInSettings = (root: any, app: any) => {
         formSection({
             header: 'Passwords',
             footer: settings.passwordSignInForced
-                ? 'POOL_FORCE_PASSWORD_SIGNIN=1 is set where the server runs, so passwords work whatever this says.'
+                ? 'POOL_FORCE_PASSWORD_SIGNIN and POOL_ALLOW_FORCE_PASSWORD_SIGNIN are set where the server runs, so passwords work whatever this says.'
                 : 'Turn passwords off once you’ve linked a service to your own account in Settings, so an admin can still sign in.'
         },
         formRow(h('span', { class: 'label' }, 'Password Sign-In'), select({

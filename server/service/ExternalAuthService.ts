@@ -21,6 +21,7 @@ import { Setting as SettingModel } from '../models/setting';
 const Setting: any = SettingModel;
 import * as utils from '../utils/writer';
 import * as activity from './ActivityService';
+import { isPrivateOrLocalHost } from '../utils/issuerHost';
 
 var logger = log4js.getLogger();
 
@@ -147,7 +148,9 @@ var take = <T extends object>(map: TimedMap<T>, key: string): T | undefined => {
 
 var randomToken = () => crypto.randomBytes(24).toString('base64url');
 
-var passwordSignInForced = () => process.env.POOL_FORCE_PASSWORD_SIGNIN === '1';
+// recovery override: both flags required so a leftover POOL_FORCE_PASSWORD_SIGNIN=1 alone is not enough
+var passwordSignInForced = () =>
+    process.env.POOL_FORCE_PASSWORD_SIGNIN === '1' && process.env.POOL_ALLOW_FORCE_PASSWORD_SIGNIN === '1';
 
 // plain http issuers are only for tests, which run a fake service on localhost
 var insecureAllowed = (issuer: string) => process.env.OIDC_ALLOW_INSECURE === '1' && new URL(issuer).protocol === 'http:';
@@ -594,6 +597,10 @@ var checkIssuer = (issuer: string) => {
     }
     if (url.protocol !== 'https:' && !insecureAllowed(issuer)) {
         throw fail(400, 'the issuer must be an https address');
+    }
+    // tests use localhost with OIDC_ALLOW_INSECURE; production must not fetch private ranges
+    if (!insecureAllowed(issuer) && isPrivateOrLocalHost(url.hostname)) {
+        throw fail(400, 'the issuer must be a public https address');
     }
 };
 

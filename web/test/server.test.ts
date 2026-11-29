@@ -139,10 +139,17 @@ describe('web service', () => {
         assert.equal(direct.headers['x-forwarded-host'], base.replace('http://', ''));
         assert.equal(direct.headers['x-forwarded-proto'], 'http');
 
-        await fetch(`${base}${API_BASE}/auth/providers`, { headers: { 'x-forwarded-host': 'pool.example.com', 'x-forwarded-proto': 'https' } });
+        // a browser-supplied X-Forwarded-Host must not win; proto from the reverse proxy still does
+        await fetch(`${base}${API_BASE}/auth/providers`, { headers: { 'x-forwarded-host': 'evil.example.com', 'x-forwarded-proto': 'https' } });
         const proxied = upstream.seen[upstream.seen.length - 1];
-        assert.equal(proxied.headers['x-forwarded-host'], 'pool.example.com', 'a proxy in front has the final say');
+        assert.equal(proxied.headers['x-forwarded-host'], base.replace('http://', ''));
         assert.equal(proxied.headers['x-forwarded-proto'], 'https');
+    });
+
+    it('sends a Content-Security-Policy on the page', async () => {
+        const response = await fetch(`${base}/`);
+        assert.match(response.headers.get('content-security-policy') || '', /default-src 'self'/);
+        assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     });
 
     it('forwards the pool server’s Swagger UI', async () => {

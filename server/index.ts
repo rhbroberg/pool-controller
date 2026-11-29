@@ -89,6 +89,9 @@ var sendError = (err: any, req: Request, res: Response, next: NextFunction) => {
 var initializeServer = (cb: (app: any, server: any) => void) => {
     const app = express();
     app.disable('x-powered-by');
+    // one hop (the web service / Caddy); so req.ip and rate limits see the real client, not every
+    // browser-supplied X-Forwarded-For
+    app.set('trust proxy', 1);
 
     // the OpenAPI document and Swagger UI map the whole attack surface; leave them off unless
     // an operator opts in with POOL_ENABLE_API_DOCS=1 (tests do)

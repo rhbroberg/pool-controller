@@ -258,9 +258,10 @@ Saving reads the issuer's discovery document, so a mistyped issuer is caught the
 2. Settings → Sign-In → Password Sign-In → Off. The server refuses while no admin has a linked
    service.
 
-To get back in with a password, as after losing access to the service, export
-`POOL_FORCE_PASSWORD_SIGNIN=1` and run `make up`. Passwords then work whatever the setting
-says. A factory reset also turns them back on.
+To get back in with a password, as after losing access to the service, export both
+`POOL_FORCE_PASSWORD_SIGNIN=1` and `POOL_ALLOW_FORCE_PASSWORD_SIGNIN=1` and run `make up`.
+Passwords then work whatever the setting says. Clear both after you turn password sign-in
+back on in Settings. A factory reset also turns passwords back on.
 
 The server works out the redirect address from Caddy's `X-Forwarded-Host` and
 `X-Forwarded-Proto` headers. If a different proxy in front gets it wrong, set

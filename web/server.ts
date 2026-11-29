@@ -54,8 +54,28 @@ export const describeCommit = () => {
 
 const isProxied = (pathname: any) => PROXIED_PREFIXES.some((prefix) => pathname === prefix.replace(/\/$/, '') || pathname.startsWith(prefix));
 
+/** tight CSP for the SPA; scripts and workers stay same-origin, styles may be inline */
+export const CONTENT_SECURITY_POLICY = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'"
+].join('; ');
+
+const securityHeaders = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': CONTENT_SECURITY_POLICY
+};
+
 const sendJson = (res: any, status: number, body: any, headers: Record<string, string> = {}) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders, ...headers });
     res.end(JSON.stringify(body));
 };
 
@@ -90,7 +110,7 @@ const serveFile = (req: any, res: any, pathname: any, publicDir: any) => {
             // small files on a local network; always revalidate so an upgrade shows at once
             'Cache-Control': 'no-cache',
             'Last-Modified': stats.mtime.toUTCString(),
-            'X-Content-Type-Options': 'nosniff'
+            ...securityHeaders
         });
         if (req.method === 'HEAD') {
             res.end();
@@ -101,17 +121,23 @@ const serveFile = (req: any, res: any, pathname: any, publicDir: any) => {
 };
 
 const forwardedHeaders = (req: any, target: any) => {
+    const priorFor = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : undefined;
+    // Caddy sets proto when it terminates TLS; take only its first value, never a browser chain
+    const priorProto = typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+        : undefined;
     const headers = { ...req.headers, host: target.host };
-    const forwardedFor = req.socket.remoteAddress;
-    if (forwardedFor) {
-        headers['x-forwarded-for'] = headers['x-forwarded-for'] ? `${headers['x-forwarded-for']}, ${forwardedFor}` : forwardedFor;
+    // never pass through a browser-supplied forwarded host — OAuth callbacks must not be steerable
+    delete headers['x-forwarded-host'];
+    delete headers['x-forwarded-proto'];
+    const peer = req.socket.remoteAddress;
+    if (peer) {
+        headers['x-forwarded-for'] = priorFor ? `${priorFor}, ${peer}` : peer;
     }
-    // the pool server builds sign-in callback addresses from where the browser reached the page;
-    // a proxy in front of this one, such as Caddy, has already said
-    if (!headers['x-forwarded-host'] && req.headers.host) {
+    if (req.headers.host) {
         headers['x-forwarded-host'] = req.headers.host;
-        headers['x-forwarded-proto'] = req.socket.encrypted ? 'https' : 'http';
     }
+    headers['x-forwarded-proto'] = req.socket.encrypted ? 'https' : (priorProto || 'http');
     return headers;
 };
 

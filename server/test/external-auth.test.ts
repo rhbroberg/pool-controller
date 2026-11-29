@@ -103,6 +103,22 @@ describe('external sign-in', () => {
             assert.match(added.body.message, /openid-configuration/);
         });
 
+        it('refuses a private https issuer when insecure issuers are not allowed', async () => {
+            // this file runs with OIDC_ALLOW_INSECURE; spin a one-off server without it
+            const locked = await startServer({ database: 'PoolRestTest-oidc-ssrf', env: { OIDC_ALLOW_INSECURE: '' } });
+            try {
+                const token = await commission(locked.api);
+                const added = await locked.api('POST', '/system/sign-in/providers', {
+                    token,
+                    body: { id: 'lan', displayName: 'LAN', issuer: 'https://192.168.1.50', clientId: 'x', clientSecret: 'y' }
+                });
+                assert.equal(added.status, 400);
+                assert.match(added.body.message, /public https/i);
+            } finally {
+                await locked.stop();
+            }
+        });
+
         it('refuses ids that are not short and URL-safe', async () => {
             const added = await api('POST', '/system/sign-in/providers', {
                 token: adminToken,
