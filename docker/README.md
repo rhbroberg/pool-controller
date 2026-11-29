@@ -19,6 +19,12 @@ Node does, though it isn't on the `PATH`:
 `docker compose exec pool /nodejs/bin/node -e 'console.log(process.version)'`. For a shell, put
 the base image's `:debug` tag, which adds busybox, on the Dockerfile's last `FROM` and rebuild.
 
+Anyone in the host `docker` group can `docker inspect` running containers and read every secret
+passed as an environment variable (`POOL_JWT_SECRET`, `POOL_HE_DDNS_KEY`, Mongo password, …).
+Treat membership as root-equivalent for this stack; prefer a dedicated deploy user and keep the
+group small. File-mounted Docker secrets would shrink inspect leakage later; env vars remain the
+supported path today.
+
 Settings are in `.env`. The secrets come from the shell that runs `docker compose`, never a
 committed file:
 
