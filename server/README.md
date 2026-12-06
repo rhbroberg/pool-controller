@@ -4,6 +4,8 @@ There have been a few other implementations of "connect a server to your AquaLog
 
 A raspberry pi zero is not quite fast enough to reliably send the control signals without collision; I'm using a rpi 3+, along with a usb rs485 connector.
 
+The usb adapter's driver can stop delivering bytes while the port still looks open, after which nothing the controller sends reaches the server and commands never confirm. The server notices the silence (the panel normally talks many times a second), closes and reopens the port, and meanwhile refuses commands with a message saying the controller isn't responding. `POOL_SERIAL_SILENCE_MS` sets how long a silence counts (default 10000; 0 turns this off). A command the controller doesn't confirm within a minute is dropped, with a warning in the log.
+
 Hayward command documentation is here: https://commerce.hayward-pool-assets.com/magento/2025/AQ-CO-SERIAL/092329C_RevB_6861.pdf
 
 A REST api is generated/maintained by swagger. The server listens on port 3000. Swagger UI at

@@ -1,6 +1,9 @@
 # CH341 USB-RS485 on the Pi: adapter auto-drives DE, so leave RTS alone. Keypresses must go
 # out in the ~1ms after the panel's keep-alive (serial.ts send-on-keep-alive). Wireless remote
 # frame type 00 8c matches this AquaLogic. Burst + copies cover USB turnaround jitter.
+# The CH341 sometimes stops delivering ("urb stopped: -32" in dmesg) while the port stays open;
+# serial.ts reopens it after POOL_SERIAL_SILENCE_MS (default 10000, 0 = never) without bytes from
+# the panel, waiting longer after each reopen that brings none.
 services:
   pool:
     environment:
