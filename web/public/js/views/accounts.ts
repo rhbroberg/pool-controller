@@ -264,14 +264,19 @@ export const mountAccounts = (root: any, app: any) => {
                 onClick: () => copy(account)
             }, icon('copy'))]
             : [];
+        const href = `#/accounts/${encodeURIComponent(account.email)}`;
+        // A guest's QR and copy buttons go between who it is and its role, so the role, the chevron
+        // and the trash can are in the same place on every row. The role and chevron link to the
+        // same account as the name does, and stay out of the tab order.
         return formRow(h('div', { class: ['account-row', account.archivedAt ? 'archived' : ''], style: { flex: 1, minWidth: 0 } },
-            h('a', { class: 'row-link', href: `#/accounts/${encodeURIComponent(account.email)}` },
+            h('a', { class: ['row-link', 'row-main'], href },
                 h('div', { class: 'row-text' },
                     h('span', null, account.email),
-                    status && status.warning ? h('small', { class: 'warning' }, status.text) : notes ? h('small', null, notes) : null),
+                    status && status.warning ? h('small', { class: 'warning' }, status.text) : notes ? h('small', null, notes) : null)),
+            ...guestActions,
+            h('a', { class: ['row-link', 'row-role'], href, tabindex: '-1', 'aria-hidden': 'true' },
                 h('span', { class: 'role' }, (roleInfo(account.role)?.title) || account.role),
                 icon('chevronRight')),
-            ...guestActions,
             isYou ? h('span', { style: { width: '32px' } }) : h('button', {
                 class: 'icon-button',
                 type: 'button',

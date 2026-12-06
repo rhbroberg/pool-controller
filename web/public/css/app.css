@@ -2295,10 +2295,23 @@ button.form-row:disabled {
     display: flex;
     align-items: center;
     gap: 12px;
-    flex: 1;
     min-width: 0;
     padding: 4px 0;
     color: inherit;
+}
+
+/* who it is takes the room; a guest's QR and copy buttons come next, then the role and chevron,
+   which end at the same place on every row */
+.account-row .row-main {
+    flex: 1;
+}
+
+.account-row .row-role {
+    flex: none;
+    gap: 6px;
+    /* the gap between the two links is still part of the row's click target */
+    margin-left: -10px;
+    padding-left: 10px;
 }
 
 .account-row .role {
