@@ -1,0 +1,27 @@
+{
+    "name": "pool-matter-bridge",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Matter bridge for the pool controller: tasks, equipment and temperatures",
+    "type": "module",
+    "main": "src/index.ts",
+    "scripts": {
+        "start": "tsx src/index.ts",
+        "test": "node --import tsx --test \"test/**/*.test.ts\"",
+        "typecheck": "tsc --noEmit"
+    },
+    "license": "ISC",
+    "dependencies": {
+        "@matter/main": "^0.15.6",
+        "@matter/nodejs": "^0.15.6",
+        "socket.io-client": "^4.8.4",
+        "tsx": "^4.23.15"
+    },
+    "devDependencies": {
+        "@types/node": "^22.15.21",
+        "typescript": "^5.9.3"
+    },
+    "overrides": {
+        "ws": "^8.23.1"
+    }
+}

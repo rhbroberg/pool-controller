@@ -9,3 +9,4 @@ web/public/js/**/*.js.map
 !web/public/js/libs/
 !web/public/js/libs/**/*.js
 server/dist/
+matter/data/
