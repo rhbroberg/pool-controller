@@ -48,6 +48,9 @@ var controlRequests: any[] = [];
 var controlVerification: any[] = [];
 // filter shutdown has been seen to take about a dozen status frames
 const CONTROL_VERIFY_STATUS_FRAMES = 40;
+// Status frames are what confirm a request, so without them it would wait for ever. The frames
+// come about every 2s, so a request normally resolves within a minute either way.
+const CONTROL_VERIFY_MS = 60 * 1000;
 var driver: any;
 
 var argv = yargs(hideBin(process.argv))
@@ -374,6 +377,30 @@ var verifyControlRequests = () => {
     });
 };
 
+// A key press can only go out after a keep-alive from the panel, so with nothing coming in it
+// would only wait in the queue while the caller waits for a confirmation that can't come.
+var requireController = () => {
+    if (typeof driver?.isConnected === 'function' && !driver.isConnected()) {
+        throw new Error('the pool controller is not responding; the server is reconnecting to it, try again shortly');
+    }
+};
+
+// drop requests that never got their status frames, and any key presses still queued for them
+var expireControlRequests = () => {
+    const now = Date.now();
+    const expired = controlVerification.filter((request) => now - request.requestedAtMs >= CONTROL_VERIFY_MS);
+    if (expired.length === 0) {
+        return;
+    }
+    controlVerification = controlVerification.filter((request) => !expired.includes(request));
+    expired.forEach((request) => logger.warn(`controller did not confirm ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}: no status from it in ${CONTROL_VERIFY_MS / 1000}s`));
+    if (driver?.cancelPending) {
+        driver.cancelPending();
+    }
+};
+const expiry = setInterval(expireControlRequests, 5000);
+expiry.unref?.();
+
 var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: string) => {
     if (!ControlEvent.isControl(whatChange)) {
         throw new Error(`'${whatChange}' is not a controller button`);
@@ -381,6 +408,7 @@ var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: str
     if (whatChange === 'spillover') {
         throw new Error('the spillover key cycles the water flow mode; set the mode with PUT /water/mode/{mode}');
     }
+    requireController();
     if (whatChange === 'heater1' && typeof interpreter.heaterAuto === 'undefined') {
         throw new Error('the panel has not shown the heater mode yet; try again shortly');
     }
@@ -404,7 +432,8 @@ var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: str
         requestedBy: requestedBy,
         payload: payload,
         wire: wire,
-        statusFramesWaited: 0
+        statusFramesWaited: 0,
+        requestedAtMs: Date.now()
     });
     // USB delivers keep-alives in batches, so many polls miss the ~1ms reply window. Queue
     // enough held-key repeats to cover ~1s of polls; cancelPending drops the rest on confirm.
@@ -461,6 +490,7 @@ var waterModeListener = ((target: string, requestedBy: string) => {
     if (!WATER_MODES.includes(target)) {
         throw new Error(`water flow mode must be one of ${WATER_MODES.join(', ')}`);
     }
+    requireController();
     const mode = currentWaterMode();
     if (typeof mode === 'undefined') {
         throw new Error('the controller has not reported the water flow mode yet; try again shortly');
@@ -482,6 +512,7 @@ var queuePanelKey = (key: string, requestedBy: string) => {
     if (!panelKeys.includes(key)) {
         throw new Error(`'${key}' is not a panel navigation key`);
     }
+    requireController();
     var press = new ControlEvent();
     press.toggleControls([key]);
     driver.writeEvent(stuff(press.payload()));

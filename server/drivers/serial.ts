@@ -134,9 +134,110 @@ const cancelPending = () => {
     }
 };
 
-const listen = (filename: string, cb: (data: Buffer) => void) => {
+// The panel polls its remotes many times a second, so a bus that goes quiet means the adapter
+// stopped delivering, not that nothing is happening. The Pi's CH341 does this now and then: the
+// kernel logs "urb stopped: -32" and never reads from it again until the port is closed and
+// opened, while the open file descriptor looks fine. So the port is reopened after a silence.
+const SILENCE_MS_DEFAULT = 10000;
+const SILENCE_MS_MAX = 5 * 60 * 1000;
+const WATCH_EVERY_MS = 2000;
+const REOPEN_AFTER_MS = 2000;
+const CLOSE_GIVE_UP_MS = 3000;
+
+type PortFactory = (options: ConstructorParameters<typeof SerialPort>[0]) => SerialPort;
+let makePort: PortFactory = (options) => new SerialPort(options);
+
+let wanted: { filename: string; cb: (data: Buffer) => void } | undefined;
+let lastDataAt = 0;
+let receiving = false;
+let reopening = false;
+let silentReopens = 0;
+let watchdog: ReturnType<typeof setInterval> | undefined;
+let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+
+const silenceMs = () => {
+    const base = settleMs('POOL_SERIAL_SILENCE_MS', SILENCE_MS_DEFAULT);
+    // 0 turns the watchdog off; each reopen that brings no data doubles the wait, so a panel
+    // that is switched off isn't reopened every few seconds forever
+    return base === 0 ? 0 : Math.min(base * 2 ** silentReopens, Math.max(base, SILENCE_MS_MAX));
+};
+
+/** True while the port is open and the controller has been heard from since it opened. */
+const isConnected = () => !!port?.isOpen && receiving;
+
+const reopen = (reason: string) => {
+    if (reopening || !wanted) {
+        return;
+    }
+    reopening = true;
+    receiving = false;
+    logger.warn(`serial port ${reason}; reopening`);
+    // frames queued for the old connection would go out on the new one against a changed panel
+    pendingTx.length = 0;
+    roll = Buffer.alloc(0);
+
+    const old = port;
+    port = undefined;
+    const openAgain = () => {
+        reopenTimer = setTimeout(() => {
+            reopenTimer = undefined;
+            reopening = false;
+            openPort();
+        }, REOPEN_AFTER_MS);
+        reopenTimer.unref?.();
+    };
+    if (!old) {
+        return openAgain();
+    }
+    old.removeAllListeners();
+    old.on('error', () => {});
+    if (!old.isOpen) {
+        return openAgain();
+    }
+    // closing a wedged adapter can hang; don't wait for it for ever
+    let moved = false;
+    const once = () => {
+        if (!moved) {
+            moved = true;
+            openAgain();
+        }
+    };
+    const giveUp = setTimeout(once, CLOSE_GIVE_UP_MS);
+    giveUp.unref?.();
+    try {
+        old.close((err) => {
+            if (err) {
+                logger.warn(`serial close: ${err.message}`);
+            }
+            clearTimeout(giveUp);
+            once();
+        });
+    } catch (e) {
+        logger.warn(`serial close: ${e instanceof Error ? e.message : e}`);
+        clearTimeout(giveUp);
+        once();
+    }
+};
+
+const watch = () => {
+    const limit = silenceMs();
+    if (limit === 0 || reopening || !port?.isOpen) {
+        return;
+    }
+    const quiet = Date.now() - lastDataAt;
+    if (quiet >= limit) {
+        silentReopens++;
+        reopen(`has been silent for ${Math.round(quiet / 1000)}s`);
+    }
+};
+
+const openPort = () => {
+    if (!wanted) {
+        return;
+    }
+    const { filename, cb } = wanted;
     const stopBits = (Number(process.env.POOL_SERIAL_STOP_BITS || 2) === 1 ? 1 : 2) as 1 | 2;
-    port = new SerialPort({
+    const opened = makePort({
         path: filename,
         baudRate: 19200,
         dataBits: 8,
@@ -144,11 +245,19 @@ const listen = (filename: string, cb: (data: Buffer) => void) => {
         stopBits,
         autoOpen: false
     });
+    port = opened;
+    lastDataAt = Date.now();
 
-    port.open((err) => {
-        if (err) {
-            return logger.error('Error: ', err.message);
+    opened.open((err) => {
+        if (port !== opened) {
+            return;
         }
+        if (err) {
+            logger.error('Error: ', err.message);
+            return reopen('could not be opened');
+        }
+        // the quiet period counts from when the port opened, not from when it was asked to
+        lastDataAt = Date.now();
         try {
             receiveMode();
             logger.info(`serial open ${filename}; 19200 8N${stopBits}; RTS ${rtsMode()} for TX; send-on-keep-alive`);
@@ -157,7 +266,27 @@ const listen = (filename: string, cb: (data: Buffer) => void) => {
         }
     });
 
-    port.on('data', (data: Buffer) => {
+    opened.on('error', (err: Error) => {
+        if (port === opened) {
+            logger.error(`serial error: ${err.message}`);
+            reopen('failed');
+        }
+    });
+    opened.on('close', () => {
+        if (port === opened) {
+            reopen('closed unexpectedly');
+        }
+    });
+
+    opened.on('data', (data: Buffer) => {
+        lastDataAt = Date.now();
+        if (!receiving) {
+            receiving = true;
+            if (silentReopens > 0) {
+                logger.info(`serial port is delivering data again after ${silentReopens} reopen${silentReopens === 1 ? '' : 's'}`);
+            }
+        }
+        silentReopens = 0;
         logger.trace('Data:', data);
         // TX before handing bytes to the parser — every ms counts after the keep-alive.
         roll = Buffer.concat([roll.length > 56 ? roll.subarray(roll.length - 56) : roll, data]);
@@ -168,8 +297,44 @@ const listen = (filename: string, cb: (data: Buffer) => void) => {
         }
         cb(data);
     });
+};
 
+const listen = (filename: string, cb: (data: Buffer) => void) => {
+    wanted = { filename, cb };
+    silentReopens = 0;
+    receiving = false;
+    reopening = false;
+    clearTimeout(reopenTimer);
+    clearInterval(watchdog);
+    openPort();
+    watchdog = setInterval(watch, WATCH_EVERY_MS);
+    watchdog.unref?.();
     return port;
 };
 
-export { listen, writeEvent, cancelPending };
+/** Stop listening and close the port; the watchdog stops too. */
+const stop = () => {
+    wanted = undefined;
+    clearInterval(watchdog);
+    clearTimeout(reopenTimer);
+    watchdog = reopenTimer = undefined;
+    receiving = false;
+    reopening = false;
+    pendingTx.length = 0;
+    const old = port;
+    port = undefined;
+    if (old) {
+        old.removeAllListeners();
+        old.on('error', () => {});
+        if (old.isOpen) {
+            old.close(() => {});
+        }
+    }
+};
+
+/** Swap the SerialPort constructor, so tests can drive the driver with a fake port. */
+const setPortFactory = (factory?: PortFactory) => {
+    makePort = factory || ((options) => new SerialPort(options));
+};
+
+export { listen, writeEvent, cancelPending, isConnected, stop, setPortFactory };
