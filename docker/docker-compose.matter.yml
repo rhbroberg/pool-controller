@@ -31,6 +31,8 @@ services:
       - POOL_MATTER_SPA_READY_MINUTE=${POOL_MATTER_SPA_READY_MINUTE:-0}
       - POOL_MATTER_TIMEZONE=${POOL_MATTER_TIMEZONE:-}
       - POOL_MATTER_UNIQUE_ID=${POOL_MATTER_UNIQUE_ID:-pool-controller-bridge}
+      # Node inspector, on the host's loopback only (it has no authentication); tunnel to it over ssh
+      - NODE_OPTIONS=--inspect=127.0.0.1:9231
     volumes:
       - matter_data:/data/matter
     logging:

@@ -62,16 +62,41 @@ Matter bridge (commission into Apple Home / Home Assistant on the LAN):
 
 With the simulated controller: `make matter-sim` / `make matter-sim-down`.
 
+### Attaching a debugger
+
+The pool, web and Matter services run with Node's inspector on, so a debugger can attach to the
+running containers without a restart. The inspector has no authentication, and whoever reaches it
+can run code in that service (pool holds the JWT secret), so none of it is published:
+
+| Service | Inspector |
+|---|---|
+| pool | `198.18.250.2:9229` on the `inspect` network |
+| web | `198.18.250.3:9229` on the `inspect` network |
+| matter | `127.0.0.1:9231` on the Pi (it uses host networking) |
+
+The `inspect` network belongs to pool and web alone, so caddy, mongo and the rest can't reach it.
+Its subnet, 198.18.250.0/24, is in the range reserved for testing, so it shouldn't collide with a
+LAN, a VPN or Docker's own pools; if it does, change it and the two addresses together in
+`docker-compose.yml`. From a Mac, tunnel to the ones you want and attach to `localhost`:
+
+    ssh -p 32746 -L 9229:198.18.250.2:9229 -L 9230:198.18.250.3:9229 -L 9231:127.0.0.1:9231 \
+        rhb@gw.mystic.onthegrid.net
+
+In Chrome's `chrome://inspect` (add `localhost:9229`, `:9230`, `:9231`) or VS Code (an "attach" launch
+configuration with `"port": 9229`). The containers need recreating once to pick this up
+(`make up`, or `make up-pull` after `make push-rpi`). A debugger that pauses a service stops it
+serving, and for pool stops it answering the panel's keep-alives, so don't leave a breakpoint hit.
+
 ### Debugging the pool server on the Pi without rebuilding
 
-`make debug-pool` runs `pool` from the bind-mounted `server/` tree in a Node image with
-`--inspect=0.0.0.0:9229` and `-v` (every frame), so serial and protocol edits do not need a new
-image. `make debug-pool-off` puts the published image back.
+`make debug-pool` runs `pool` from the bind-mounted `server/` tree in a Node image, with the
+inspector as above and `-v` (every frame), so serial and protocol edits do not need a new image.
+`make debug-pool-off` puts the published image back.
 
 From a Mac, after editing `server/`:
 
     make sync-debug
-    ssh -p 32746 -L 9229:127.0.0.1:9229 rhb@gw.mystic.onthegrid.net
+    ssh -p 32746 -L 9229:198.18.250.2:9229 rhb@gw.mystic.onthegrid.net
 
 Then attach a debugger to `localhost:9229`. The web/caddy stack keeps serving as usual.
 

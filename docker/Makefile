@@ -65,11 +65,11 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
-# pool from ../server with Node inspector on 9229 (no image rebuild). Needs the secrets exported
-# the same way as make up. Pair with sync-debug from a Mac.
+# pool from ../server (no image rebuild). Needs the secrets exported the same way as make up. Pair
+# with sync-debug from a Mac. The inspector is on in every deployment, on the inspect network.
 debug-pool:
 	$(COMPOSE_DEBUG) up -d pool
-	@echo "inspector on :9229 — ssh -p $(DEBUG_SSH_PORT) -L 9229:127.0.0.1:9229 $(DEBUG_HOST)"
+	@echo "inspector on 198.18.250.2:9229 — ssh -p $(DEBUG_SSH_PORT) -L 9229:198.18.250.2:9229 $(DEBUG_HOST)"
 
 debug-pool-off:
 	$(COMPOSE) up -d pool

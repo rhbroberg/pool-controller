@@ -2,11 +2,13 @@
 # protocol changes can be tried on the Pi without rebuilding the distroless image.
 #
 #   export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=...
-#   make debug-pool          # pool on source + --inspect=0.0.0.0:9229
+#   make debug-pool          # pool on source, with -v
 #   make debug-pool-off      # back to the published image
 #
-# From a Mac, forward the inspector and attach the debugger:
-#   ssh -p 32746 -L 9229:127.0.0.1:9229 rhb@gw.mystic.onthegrid.net
+# Every deployment of pool and web has the inspector on (see docker-compose.yml); this only runs
+# pool from source. Its port isn't published: from a Mac, tunnel to the pool's address on the
+# inspect network and attach the debugger to localhost:9229:
+#   ssh -p 32746 -L 9229:198.18.250.2:9229 rhb@gw.mystic.onthegrid.net
 # After editing locally: make sync-debug  (rsyncs server/ to the Pi, recreates pool)
 name: pool-controller
 
@@ -20,11 +22,10 @@ services:
         set -euo pipefail
         if [ ! -x node_modules/.bin/tsx ]; then
           echo "debug-pool: installing dependencies into the node_modules volume"
-          npm ci --omit=dev
+          NODE_OPTIONS= npm ci --omit=dev
         fi
-        exec node --inspect=0.0.0.0:9229 --import tsx server.ts -d serial -f /dev/ttyUSB0 -v
-    ports:
-      - "9229:9229"
+        # the inspector comes from NODE_OPTIONS in docker-compose.yml
+        exec node --import tsx server.ts -d serial -f /dev/ttyUSB0 -v
     volumes:
       - ../server:/opt/pool-controller
       - pool_debug_node_modules:/opt/pool-controller/node_modules

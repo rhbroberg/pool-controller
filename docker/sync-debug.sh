@@ -26,5 +26,5 @@ test -f docker-compose.ports.yml && files+=(-f docker-compose.ports.yml)
 files+=(-f docker-compose.debug.yml)
 test -f docker-compose.rs485.yml && files+=(-f docker-compose.rs485.yml)
 docker compose "${files[@]}" up -d --force-recreate pool
-echo "debug pool recreated; inspector on :9229"
+echo "debug pool recreated; inspector on 198.18.250.2:9229 (ssh -L 9229:198.18.250.2:9229)"
 EOF

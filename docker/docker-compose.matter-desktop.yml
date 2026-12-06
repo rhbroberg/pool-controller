@@ -9,3 +9,5 @@ services:
       - backend
     environment:
       - POOL_API_URL=http://pool:3000
+      # no host loopback to put the inspector on here, and Docker Desktop can't reach container addresses
+      - NODE_OPTIONS=

@@ -45,13 +45,17 @@ services:
     restart: always
     environment:
       - POOL_API_URL=http://pool:3000
+      # Node inspector for attaching a debugger, on the inspect network only (see below)
+      - NODE_OPTIONS=--inspect=198.18.250.3:9229
     depends_on:
       - pool
     expose:
       - "80"
     networks:
-      - frontend
-      - backend
+      frontend:
+      backend:
+      inspect:
+        ipv4_address: 198.18.250.3
     logging:
       options:
         max-size: "4m"
@@ -83,6 +87,8 @@ services:
       - POOL_PUBLIC_URL=${POOL_PUBLIC_URL:-}
       # override when mongo uses a password (see docker-compose.mongo-auth.yml)
       - MONGODB_URI=${POOL_MONGODB_URI:-mongodb://mongo:27017/Pool}
+      # Node inspector for attaching a debugger, on the inspect network only (see below)
+      - NODE_OPTIONS=--inspect=198.18.250.2:9229
     depends_on:
       mongo:
         condition: service_healthy
@@ -96,7 +102,9 @@ services:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
     networks:
-      - backend
+      backend:
+      inspect:
+        ipv4_address: 198.18.250.2
     logging:
       options:
         max-size: "50m"
@@ -143,6 +151,17 @@ services:
 networks:
   frontend:
   backend:
+  # The Node inspector has no authentication: whoever reaches it can run code in that service, and
+  # the pool service holds the JWT secret. So the inspectors of pool and web listen only on their
+  # addresses here, a network of their own that no other container joins, and nothing is
+  # published. The Pi itself can reach it; from a Mac, tunnel through ssh (see README.md):
+  #   pool 198.18.250.2:9229, web 198.18.250.3:9229, matter 127.0.0.1:9231 on the Pi's own network
+  # 198.18.0.0/15 is reserved for testing, so it can't collide with a LAN, a VPN or the ranges Docker
+  # hands out itself; if it ever does, change the subnet and the two addresses together.
+  inspect:
+    ipam:
+      config:
+        - subnet: 198.18.250.0/24
 
 volumes:
   caddy_data:
