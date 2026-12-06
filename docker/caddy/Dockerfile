@@ -17,11 +17,13 @@ RUN xcaddy build --with github.com/caddy-dns/he@${CADDY_DNS_HE_VERSION} \
 
 FROM caddy:${CADDY_VERSION}
 # musl's fix for CVE-2026-107891 is only in edge so far; take musl from there until the base's own
-# release has 1.2.6-r6. Caddy itself is a static Go binary and doesn't load it. openssl 3.5.9-r1
-# closes CVE-2026-95691 and siblings reported against the base image's 3.5.9-r0.
+# release has 1.2.6-r6. Caddy itself is a static Go binary and doesn't load it. busybox comes from
+# edge too, for CVE-2026-140044, which 3.24's 1.37.0 doesn't fix. openssl 3.5.10 closes the
+# later findings against the base's 3.5.9; naming it keeps a cached apk layer from hiding a
+# newer fix. Drop each edge package once 3.24 has the fixed version.
 RUN apk upgrade --no-cache \
     && apk upgrade --no-cache openssl \
     && apk upgrade --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/edge/main \
-        musl musl-utils
+        musl musl-utils busybox
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 COPY Caddyfile Caddyfile.local /etc/caddy/
