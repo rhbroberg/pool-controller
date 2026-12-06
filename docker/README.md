@@ -1,6 +1,6 @@
 # Running the pool controller with Docker
 
-Four containers, defined in `docker-compose.yml`:
+Four containers, defined in `docker-compose.yml` (five with the Matter overlay):
 
 - **caddy** serves https on 443 (and redirects 80 to it), with a certificate from Let's Encrypt.
   The REST API is at `/rhbroberg/pool-api/1.0.0` there, through the web service, so the iOS app
@@ -12,6 +12,9 @@ Four containers, defined in `docker-compose.yml`:
 - **pool** is the pool server, talking to the controller over the RS-485 adapter.
 - **mongo** keeps history and accounts in `/data/db` on the host. No port is published; only the
   pool server reaches it.
+- **matter** (optional, `docker-compose.matter.yml`) is the Matter bridge on the host network so
+  Home apps can commission it on the LAN. It calls the pool API on `127.0.0.1:3000`. See
+  `../matter/README.md`.
 
 The web and pool images are [distroless](https://github.com/GoogleContainerTools/distroless):
 Node and the app, with no shell or package manager, so `docker compose exec pool sh` doesn't work.
@@ -35,6 +38,8 @@ committed file:
   `admin`/`admin` alone cannot take over a fresh install. Once the account is renamed it is not
   needed again; clear it from the environment after commissioning if you like.
 - `POOL_ENABLE_API_DOCS=1` serves `/docs` and `/api-docs`; leave unset in production.
+- `POOL_MATTER_TOKEN` (or `POOL_MATTER_EMAIL` / `POOL_MATTER_PASSWORD`) for `make matter-up`: a
+  control-scoped account the Matter bridge uses; prefer a dedicated `user`, not admin.
 
 On the Pi:
 
@@ -47,6 +52,15 @@ Or pull images built elsewhere (below) instead of building on the Pi:
 
     export POOL_JWT_SECRET=... POOL_HE_DDNS_KEY=... POOL_BOOTSTRAP_TOKEN=...
     make up-pull   # docker compose pull, then up -d
+
+Matter bridge (commission into Apple Home / Home Assistant on the LAN):
+
+    export POOL_MATTER_TOKEN=...   # JWT from a user account with control
+    make matter-up                # compose + docker-compose.matter.yml
+    make matter-logs
+    make matter-down
+
+With the simulated controller: `make matter-sim` / `make matter-sim-down`.
 
 ### Debugging the pool server on the Pi without rebuilding
 

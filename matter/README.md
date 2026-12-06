@@ -1,0 +1,90 @@
+# Matter bridge
+
+Exposes the pool controller on a Matter fabric so Apple Home, Home Assistant, Google
+Home and Alexa can drive everyday tasks and equipment. The estimate logic for “spa ready
+by …” stays in the pool service; Matter only triggers it.
+
+## What it exposes
+
+| Matter endpoint | Pool API |
+| --- | --- |
+| Pool | `PUT /tasks/pool` |
+| Spa Preheat | `PUT /tasks/spaPreheat` with optional `readyAt` from policy |
+| Spa Ready in 2 Hours / 4 Hours | same, `readyAt = now + 2h/4h` |
+| Spa Party | `PUT /tasks/spaParty` |
+| Filter, Spa Filter, Heater, Heat Pump, Lights, Yard Lights, Blower | `PUT /devices/…` |
+| Pool / Spa / Air Temperature | `GET /status` readings |
+
+Spa Preheat On uses `POOL_MATTER_SPA_READY_HOUR` when set (next local occurrence of that
+hour as `readyAt`); otherwise it starts immediately. The +2h/+4h endpoints always pass a
+`readyAt` so Home automations can exercise lead-time heating without a datetime picker.
+
+## Auth
+
+Reads need no token. Writes need the `control` scope. Set either:
+
+- `POOL_MATTER_TOKEN` — JWT from a `user` or `admin` account, or
+- `POOL_MATTER_EMAIL` + `POOL_MATTER_PASSWORD` — the bridge logs in on start
+
+Prefer a dedicated `user` account, not admin.
+
+## Run locally
+
+```bash
+cd matter
+npm ci
+npm test
+POOL_API_URL=http://127.0.0.1:3000 POOL_MATTER_TOKEN=… npm start
+```
+
+Commissioning: the process prints a Matter QR / manual pairing code on first start.
+Fabric state lives under `POOL_MATTER_STORAGE` (default `./data`).
+
+## Docker
+
+On a **Raspberry Pi / Linux**, host networking is required for mDNS. The overlay publishes
+the pool API on `127.0.0.1:3000` for the bridge only.
+
+On **Docker Desktop (macOS)**, `make matter-sim` uses `docker-compose.matter-desktop.yml` so
+the bridge reaches `http://pool:3000` on the compose network. Phone commissioning still needs
+the bridge on the host LAN (`npm start` below); the container is for API sync and logs.
+
+```bash
+cd docker
+export POOL_JWT_SECRET=…   # must match the secret the pool container was started with
+export POOL_MATTER_TOKEN=… # fresh login token; or EMAIL/PASSWORD
+make matter-sim            # simulated controller + matter (Desktop)
+make matter-up             # Pi / Linux production + matter
+```
+
+Environment (see `docker-compose.matter.yml`):
+
+| Variable | Meaning |
+| --- | --- |
+| `POOL_MATTER_TOKEN` | control-scoped JWT (required unless email/password) |
+| `POOL_MATTER_SPA_READY_HOUR` | 0–23; default Spa Preheat ready-by hour |
+| `POOL_MATTER_SPA_READY_MINUTE` | 0–59, default 0 |
+| `POOL_MATTER_TIMEZONE` | IANA zone for that hour; host local if unset |
+| `POOL_MATTER_PASSCODE` / `DISCRIMINATOR` | commissioning (defaults match matter.js dev values) |
+| `POOL_MATTER_PORT` | Matter port, default 5540 |
+| `POOL_MATTER_MDNS_INTERFACE` | e.g. `en0` — limit mDNS to Wi‑Fi (needed on Macs with VPN) |
+
+### Host run (Apple Home on a Mac)
+
+Docker Desktop cannot put Matter on your LAN. Stop the matter container, keep pool up, then:
+
+```bash
+cd matter
+POOL_API_URL=http://127.0.0.1:3000 \
+POOL_MATTER_TOKEN=… \
+POOL_MATTER_SPA_READY_HOUR=19 \
+POOL_MATTER_MDNS_INTERFACE=en0 \
+POOL_MATTER_STORAGE=./data \
+npm start
+```
+
+Announce lines must show `interface: en0` only (not `utun*`). If Home already shows No Response,
+remove the bridge from Home and commission again after restarting with `en0`. Disconnect VPN
+while testing. Toggles should log `Matter device-lights → on` and change the sim.
+
+Thermostat setpoints and water-flow Mode Select are intentionally omitted for now.

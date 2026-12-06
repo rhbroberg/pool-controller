@@ -63,3 +63,8 @@ there (after `docker login`), then on the Pi use `make up-pull` instead of `make
 README.md, "Building for the Pi from macOS".
 
 Once it has, set POOL_ACME_CA back to production and run make up again (README.md, step 7).
+
+Optional Matter bridge (Apple Home / Home Assistant on the LAN): create a dedicated `user`
+account in the web UI, put its JWT in `POOL_MATTER_TOKEN`, then `make matter-up`. Host
+networking and a loopback publish of the pool API are required; details in
+`../matter/README.md`.

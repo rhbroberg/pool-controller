@@ -12,6 +12,9 @@ unset on an internet-facing host.
 
 Under docker compose the service is only reachable through Caddy, which serves it as https on port 443 through the web service, with a Let's Encrypt certificate proved through DNS; see ../docker/README.md.
 
+The optional Matter bridge (`../matter`, `make matter-up` in `../docker`) talks to this API on
+loopback and exposes tasks, equipment and temperatures on the LAN Matter fabric.
+
 ## Web front end
 
 `../web` is a separate service with the iOS app's features as a web page: the dashboard,
