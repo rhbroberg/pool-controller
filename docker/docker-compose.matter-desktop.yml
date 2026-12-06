@@ -1,0 +1,11 @@
+# Layer after docker-compose.matter.yml on Docker Desktop (macOS/Windows). Host networking
+# does not share the Mac's localhost the way it does on a Pi, so the bridge joins the compose
+# backend network and talks to http://pool:3000. mDNS commissioning from a phone still needs
+# the bridge run on the host (see ../matter/README.md); this keeps the process up for API sync.
+services:
+  matter:
+    network_mode: !reset
+    networks:
+      - backend
+    environment:
+      - POOL_API_URL=http://pool:3000

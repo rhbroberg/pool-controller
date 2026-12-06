@@ -14,6 +14,11 @@ SIM_ENV = POOL_HTTP_PORT=$(SIM_HTTP_PORT) POOL_HTTPS_PORT=$(SIM_HTTPS_PORT) \
 	POOL_JWT_SECRET=$${POOL_JWT_SECRET:-simulated-controller-only} POOL_HE_DDNS_KEY=$${POOL_HE_DDNS_KEY:-}
 SIM = $(SIM_ENV) $(COMPOSE) -f docker-compose.yml -f docker-compose.sim.yml
 SIM_LOCAL = $(SIM) -f docker-compose.local-certs.yml
+MATTER = $(COMPOSE) -f docker-compose.yml -f docker-compose.matter.yml
+# Desktop (Mac/Windows): matter on the compose network; Pi/Linux: host networking via matter.yml alone
+SIM_MATTER = $(SIM) -f docker-compose.matter.yml -f docker-compose.matter-desktop.yml
+SIM_MATTER_LOCAL = $(SIM_LOCAL) -f docker-compose.matter.yml -f docker-compose.matter-desktop.yml
+MATTER_DESKTOP = $(MATTER) -f docker-compose.matter-desktop.yml
 
 # the name, and the CA, for trying a public certificate on a development machine
 TEST_HOSTNAME ?= pooltest.brobasino.onthegrid.net
@@ -36,8 +41,9 @@ COMPOSE_DEBUG = $(COMPOSE) -f docker-compose.yml \
 	-f docker-compose.debug.yml
 
 .PHONY: up up-pull pull down logs scout \
-	build-rpi build-rpi-caddy build-rpi-web build-rpi-pool push-rpi \
+	build-rpi build-rpi-caddy build-rpi-web build-rpi-pool build-rpi-matter push-rpi \
 	sim sim-letsencrypt sim-down sim-logs sim-root-cert \
+	matter-up matter-down matter-logs matter-sim matter-sim-down \
 	debug-pool debug-pool-off sync-debug
 
 # --pull on the build, not on up, which pulls only the images services run and not the Dockerfiles'
@@ -79,7 +85,7 @@ scout:
 
 # arm64 images for the Pi, built with buildx (works from macOS; Apple Silicon is native, Intel
 # uses QEMU). --load puts them in the local store; push-rpi sends them to Docker Hub instead.
-build-rpi: build-rpi-caddy build-rpi-web build-rpi-pool
+build-rpi: build-rpi-caddy build-rpi-web build-rpi-pool build-rpi-matter
 
 build-rpi-caddy:
 	docker buildx build --platform $(RPI_PLATFORM) --pull \
@@ -97,6 +103,12 @@ build-rpi-pool:
 		-t rhbroberg/pool-controller:$(IMAGE_TAG) \
 		--build-arg POOL_GIT_COMMIT=$(POOL_GIT_COMMIT) \
 		$(BUILDX_OUTPUT) ../server
+
+build-rpi-matter:
+	docker buildx build --platform $(RPI_PLATFORM) --pull \
+		-t rhbroberg/pool-matter:$(IMAGE_TAG) \
+		--build-arg POOL_GIT_COMMIT=$(POOL_GIT_COMMIT) \
+		$(BUILDX_OUTPUT) ../matter
 
 # needs docker login; Hub then serves the arm64 images to make up-pull on the Pi
 push-rpi: BUILDX_OUTPUT=--push
@@ -117,6 +129,30 @@ sim-down:
 
 sim-logs:
 	$(SIM) logs -f
+
+# Matter bridge on the LAN (host network). Needs POOL_MATTER_TOKEN or email/password; see
+# ../matter/README.md and docker-compose.matter.yml.
+matter-up:
+	@test -n "$$POOL_MATTER_TOKEN$$POOL_MATTER_EMAIL" || { \
+		echo "export POOL_MATTER_TOKEN, or POOL_MATTER_EMAIL and POOL_MATTER_PASSWORD" >&2; exit 1; }
+	@test -n "$$POOL_JWT_SECRET" || { echo "export POOL_JWT_SECRET (must match the pool container)" >&2; exit 1; }
+	$(MATTER) build --pull
+	$(MATTER) up -d
+
+matter-down:
+	$(MATTER) down
+
+matter-logs:
+	$(MATTER) logs -f matter
+
+# simulated stack plus the Matter bridge on Docker Desktop (compose network, not host net)
+matter-sim:
+	@test -n "$$POOL_MATTER_TOKEN$$POOL_MATTER_EMAIL" || { \
+		echo "export POOL_MATTER_TOKEN, or POOL_MATTER_EMAIL and POOL_MATTER_PASSWORD" >&2; exit 1; }
+	$(SIM_MATTER_LOCAL) up -d --build
+
+matter-sim-down:
+	$(SIM_MATTER) down
 
 # the root of Caddy's own CA, for a browser, the Mac's keychain or a simulator to trust
 sim-root-cert:

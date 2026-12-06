@@ -1,0 +1,42 @@
+# Layer over docker-compose.yml (and optionally docker-compose.sim.yml) to run the Matter
+# bridge. Host networking is required for mDNS; the pool API is published on loopback only so
+# the bridge can reach it. See ../matter/README.md.
+services:
+  pool:
+    ports:
+      # Matter (host network) talks here; not published on the LAN
+      - "127.0.0.1:${POOL_API_LOCAL_PORT:-3000}:3000"
+
+  matter:
+    image: rhbroberg/pool-matter
+    build:
+      context: ../matter
+      args:
+        - POOL_GIT_COMMIT=${POOL_GIT_COMMIT:-unknown}
+    restart: always
+    depends_on:
+      - pool
+    network_mode: host
+    environment:
+      - POOL_API_URL=http://127.0.0.1:${POOL_API_LOCAL_PORT:-3000}
+      - POOL_API_BASE=${POOL_API_BASE:-/rhbroberg/pool-api/1.0.0}
+      - POOL_MATTER_TOKEN=${POOL_MATTER_TOKEN:-}
+      - POOL_MATTER_EMAIL=${POOL_MATTER_EMAIL:-}
+      - POOL_MATTER_PASSWORD=${POOL_MATTER_PASSWORD:-}
+      - POOL_MATTER_STORAGE=/data/matter
+      - POOL_MATTER_PORT=${POOL_MATTER_PORT:-5540}
+      - POOL_MATTER_PASSCODE=${POOL_MATTER_PASSCODE:-20202021}
+      - POOL_MATTER_DISCRIMINATOR=${POOL_MATTER_DISCRIMINATOR:-3840}
+      - POOL_MATTER_SPA_READY_HOUR=${POOL_MATTER_SPA_READY_HOUR:-}
+      - POOL_MATTER_SPA_READY_MINUTE=${POOL_MATTER_SPA_READY_MINUTE:-0}
+      - POOL_MATTER_TIMEZONE=${POOL_MATTER_TIMEZONE:-}
+      - POOL_MATTER_UNIQUE_ID=${POOL_MATTER_UNIQUE_ID:-pool-controller-bridge}
+    volumes:
+      - matter_data:/data/matter
+    logging:
+      options:
+        max-size: "4m"
+        max-file: "10"
+
+volumes:
+  matter_data:

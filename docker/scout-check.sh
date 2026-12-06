@@ -20,13 +20,21 @@ POOL_GIT_COMMIT=${POOL_GIT_COMMIT:-$(git describe --always --dirty 2>/dev/null |
 export POOL_GIT_COMMIT
 # building doesn't use the secrets; set, even if empty, compose doesn't warn about them
 export POOL_JWT_SECRET="${POOL_JWT_SECRET-}" POOL_HE_DDNS_KEY="${POOL_HE_DDNS_KEY-}"
+export POOL_MATTER_TOKEN="${POOL_MATTER_TOKEN-}"
 
-images=$(docker compose config --format json | jq -r '.services[] | select(.build) | .image') ||
-    fail "couldn't read the images from docker-compose.yml"
-[ -n "$images" ] || fail "docker-compose.yml builds no images"
+compose_files="-f docker-compose.yml"
+if [ -f docker-compose.matter.yml ]; then
+    compose_files="$compose_files -f docker-compose.matter.yml"
+fi
+
+images=$(docker compose $compose_files config --format json |
+    jq -r '.services[] | select(.build) | .image' | sort -u) ||
+    fail "couldn't read the images from docker compose"
+[ -n "$images" ] || fail "docker compose builds no images"
 
 echo "scout-check: building" $images
-docker compose build --pull --quiet || fail "the images didn't build"
+# shellcheck disable=SC2086
+docker compose $compose_files build --pull --quiet || fail "the images didn't build"
 
 vex=
 if ls scout/*.json >/dev/null 2>&1; then
