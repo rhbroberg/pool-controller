@@ -19,6 +19,8 @@ MATTER = $(COMPOSE) -f docker-compose.yml -f docker-compose.matter.yml
 SIM_MATTER = $(SIM) -f docker-compose.matter.yml -f docker-compose.matter-desktop.yml
 SIM_MATTER_LOCAL = $(SIM_LOCAL) -f docker-compose.matter.yml -f docker-compose.matter-desktop.yml
 MATTER_DESKTOP = $(MATTER) -f docker-compose.matter-desktop.yml
+MCP = $(COMPOSE) -f docker-compose.yml -f docker-compose.mcp.yml
+SIM_MCP_LOCAL = $(SIM_LOCAL) -f docker-compose.mcp.yml
 
 # the name, and the CA, for trying a public certificate on a development machine
 TEST_HOSTNAME ?= pooltest.brobasino.onthegrid.net
@@ -44,6 +46,7 @@ COMPOSE_DEBUG = $(COMPOSE) -f docker-compose.yml \
 	build-rpi build-rpi-caddy build-rpi-web build-rpi-pool build-rpi-matter push-rpi \
 	sim sim-letsencrypt sim-down sim-logs sim-root-cert \
 	matter-up matter-down matter-logs matter-sim matter-sim-down \
+	mcp-up mcp-down mcp-logs mcp-sim mcp-sim-down \
 	debug-pool debug-pool-off sync-debug
 
 # --pull on the build, not on up, which pulls only the images services run and not the Dockerfiles'
@@ -85,7 +88,7 @@ scout:
 
 # arm64 images for the Pi, built with buildx (works from macOS; Apple Silicon is native, Intel
 # uses QEMU). --load puts them in the local store; push-rpi sends them to Docker Hub instead.
-build-rpi: build-rpi-caddy build-rpi-web build-rpi-pool build-rpi-matter
+build-rpi: build-rpi-caddy build-rpi-web build-rpi-pool build-rpi-matter build-rpi-mcp
 
 build-rpi-caddy:
 	docker buildx build --platform $(RPI_PLATFORM) --pull \
@@ -109,6 +112,12 @@ build-rpi-matter:
 		-t rhbroberg/pool-matter:$(IMAGE_TAG) \
 		--build-arg POOL_GIT_COMMIT=$(POOL_GIT_COMMIT) \
 		$(BUILDX_OUTPUT) ../matter
+
+build-rpi-mcp:
+	docker buildx build --platform $(RPI_PLATFORM) --pull \
+		-t rhbroberg/pool-mcp:$(IMAGE_TAG) \
+		--build-arg POOL_GIT_COMMIT=$(POOL_GIT_COMMIT) \
+		$(BUILDX_OUTPUT) ../mcp
 
 # needs docker login; Hub then serves the arm64 images to make up-pull on the Pi
 push-rpi: BUILDX_OUTPUT=--push
@@ -153,6 +162,32 @@ matter-sim:
 
 matter-sim-down:
 	$(SIM_MATTER) down
+
+# MCP server on loopback. Needs POOL_MCP_AUTH_TOKEN and a pool token or login; see
+# ../mcp/README.md and docker-compose.mcp.yml. Not started by make up.
+mcp-up:
+	@test -n "$$POOL_MCP_AUTH_TOKEN" || { echo "export POOL_MCP_AUTH_TOKEN" >&2; exit 1; }
+	@test -n "$$POOL_MCP_TOKEN$$POOL_MCP_EMAIL" || { \
+		echo "export POOL_MCP_TOKEN, or POOL_MCP_EMAIL and POOL_MCP_PASSWORD" >&2; exit 1; }
+	@test -n "$$POOL_JWT_SECRET" || { echo "export POOL_JWT_SECRET (must match the pool container)" >&2; exit 1; }
+	$(MCP) build --pull
+	$(MCP) up -d
+
+mcp-down:
+	$(MCP) down
+
+mcp-logs:
+	$(MCP) logs -f mcp
+
+# simulated stack plus MCP on loopback; write tools on so local testing can drive the sim
+mcp-sim:
+	@test -n "$$POOL_MCP_AUTH_TOKEN" || { echo "export POOL_MCP_AUTH_TOKEN" >&2; exit 1; }
+	@test -n "$$POOL_MCP_TOKEN$$POOL_MCP_EMAIL" || { \
+		echo "export POOL_MCP_TOKEN, or POOL_MCP_EMAIL and POOL_MCP_PASSWORD" >&2; exit 1; }
+	POOL_MCP_ALLOW_CONTROL=$${POOL_MCP_ALLOW_CONTROL:-1} $(SIM_MCP_LOCAL) up -d --build
+
+mcp-sim-down:
+	$(SIM_MCP_LOCAL) down
 
 # the root of Caddy's own CA, for a browser, the Mac's keychain or a simulator to trust
 sim-root-cert:

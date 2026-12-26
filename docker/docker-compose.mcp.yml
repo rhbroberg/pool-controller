@@ -1,0 +1,33 @@
+# Layer over docker-compose.yml (and optionally docker-compose.sim.yml) to run the
+# MCP server. Not started by make up. The MCP port is published on loopback only;
+# Caddy does not forward it. See ../mcp/README.md.
+services:
+  mcp:
+    image: rhbroberg/pool-mcp
+    build:
+      context: ../mcp
+      args:
+        - POOL_GIT_COMMIT=${POOL_GIT_COMMIT:-unknown}
+    restart: always
+    depends_on:
+      - pool
+    environment:
+      - POOL_API_URL=http://pool:3000
+      - POOL_API_BASE=${POOL_API_BASE:-/rhbroberg/pool-api/1.0.0}
+      - POOL_MCP_TOKEN=${POOL_MCP_TOKEN:-}
+      - POOL_MCP_EMAIL=${POOL_MCP_EMAIL:-}
+      - POOL_MCP_PASSWORD=${POOL_MCP_PASSWORD:-}
+      - POOL_MCP_AUTH_TOKEN=${POOL_MCP_AUTH_TOKEN:-}
+      - POOL_MCP_ALLOW_CONTROL=${POOL_MCP_ALLOW_CONTROL:-}
+      - POOL_MCP_HOST=0.0.0.0
+      - POOL_MCP_PORT=3100
+      - POOL_MCP_TRANSPORT=http
+      - POOL_MCP_ALLOWED_HOSTS=${POOL_MCP_ALLOWED_HOSTS:-}
+    ports:
+      - "127.0.0.1:${POOL_MCP_PORT:-3100}:3100"
+    networks:
+      - backend
+    logging:
+      options:
+        max-size: "4m"
+        max-file: "10"

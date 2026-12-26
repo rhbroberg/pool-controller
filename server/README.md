@@ -17,6 +17,10 @@ Under docker compose the service is only reachable through Caddy, which serves i
 The optional Matter bridge (`../matter`, `make matter-up` in `../docker`) talks to this API on
 loopback and exposes tasks, equipment and temperatures on the LAN Matter fabric.
 
+The optional MCP server (`../mcp`, `make mcp-up` in `../docker`) wraps the same API for Cursor
+and other agents. It is a separate container, published on loopback only, and is not started
+by `make up`.
+
 ## Web front end
 
 `../web` is a separate service with the iOS app's features as a web page: the dashboard,

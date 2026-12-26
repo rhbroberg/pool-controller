@@ -68,3 +68,7 @@ Optional Matter bridge (Apple Home / Home Assistant on the LAN): create a dedica
 account in the web UI, put its JWT in `POOL_MATTER_TOKEN`, then `make matter-up`. Host
 networking and a loopback publish of the pool API are required; details in
 `../matter/README.md`.
+
+Optional MCP server (Cursor and other agents): create a dedicated `viewer` or `user` account,
+export `POOL_MCP_TOKEN` and `POOL_MCP_AUTH_TOKEN`, then `make mcp-up`. Leave it off unless you
+want it; `make up` does not start it. Details in `../mcp/README.md`.

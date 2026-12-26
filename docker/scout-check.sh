@@ -21,10 +21,14 @@ export POOL_GIT_COMMIT
 # building doesn't use the secrets; set, even if empty, compose doesn't warn about them
 export POOL_JWT_SECRET="${POOL_JWT_SECRET-}" POOL_HE_DDNS_KEY="${POOL_HE_DDNS_KEY-}"
 export POOL_MATTER_TOKEN="${POOL_MATTER_TOKEN-}"
+export POOL_MCP_TOKEN="${POOL_MCP_TOKEN-}" POOL_MCP_AUTH_TOKEN="${POOL_MCP_AUTH_TOKEN-}"
 
 compose_files="-f docker-compose.yml"
 if [ -f docker-compose.matter.yml ]; then
     compose_files="$compose_files -f docker-compose.matter.yml"
+fi
+if [ -f docker-compose.mcp.yml ]; then
+    compose_files="$compose_files -f docker-compose.mcp.yml"
 fi
 
 images=$(docker compose $compose_files config --format json |

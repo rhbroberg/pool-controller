@@ -1,6 +1,6 @@
 # Running the pool controller with Docker
 
-Four containers, defined in `docker-compose.yml` (five with the Matter overlay):
+Four containers, defined in `docker-compose.yml` (five with the Matter overlay, six with MCP):
 
 - **caddy** serves https on 443 (and redirects 80 to it), with a certificate from Let's Encrypt.
   The REST API is at `/rhbroberg/pool-api/1.0.0` there, through the web service, so the iOS app
@@ -15,6 +15,8 @@ Four containers, defined in `docker-compose.yml` (five with the Matter overlay):
 - **matter** (optional, `docker-compose.matter.yml`) is the Matter bridge on the host network so
   Home apps can commission it on the LAN. It calls the pool API on `127.0.0.1:3000`. See
   `../matter/README.md`.
+- **mcp** (optional, `docker-compose.mcp.yml`) is the MCP server for Cursor and other agents.
+  It is not started by `make up`. The port is published on loopback only. See `../mcp/README.md`.
 
 The web and pool images are [distroless](https://github.com/GoogleContainerTools/distroless):
 Node and the app, with no shell or package manager, so `docker compose exec pool sh` doesn't work.
@@ -40,6 +42,8 @@ committed file:
 - `POOL_ENABLE_API_DOCS=1` serves `/docs` and `/api-docs`; leave unset in production.
 - `POOL_MATTER_TOKEN` (or `POOL_MATTER_EMAIL` / `POOL_MATTER_PASSWORD`) for `make matter-up`: a
   control-scoped account the Matter bridge uses; prefer a dedicated `user`, not admin.
+- `POOL_MCP_AUTH_TOKEN` and `POOL_MCP_TOKEN` (or `POOL_MCP_EMAIL` / `POOL_MCP_PASSWORD`) for
+  `make mcp-up`. Write tools stay off unless `POOL_MCP_ALLOW_CONTROL=1`.
 
 On the Pi:
 
@@ -61,6 +65,17 @@ Matter bridge (commission into Apple Home / Home Assistant on the LAN):
     make matter-down
 
 With the simulated controller: `make matter-sim` / `make matter-sim-down`.
+
+MCP server (Cursor on this machine; not enabled by default on the Pi):
+
+    export POOL_MCP_TOKEN=...        # JWT from a viewer or user account
+    export POOL_MCP_AUTH_TOKEN=...   # bearer token MCP clients send
+    make mcp-up                      # production overlay, loopback only
+    make mcp-logs
+    make mcp-down
+
+With the simulated controller: `make mcp-sim` / `make mcp-sim-down`. Local sim turns write
+tools on unless `POOL_MCP_ALLOW_CONTROL` is already set.
 
 ### Attaching a debugger
 
