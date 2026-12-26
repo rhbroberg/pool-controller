@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0277bd">
+  <title>Pool Status — Your pool, on every screen</title>
+  <meta name="description" content="Pool Status puts a Hayward AquaLogic pool on iPhone, Apple Watch, Android, and the web. Native Matter for Apple Home, Google Home, and Alexa. Docker on a Raspberry Pi, guest QR codes, and heating that learns how your pool and spa warm.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --deep: #04344f;
+      --ocean: #0277bd;
+      --pool: #008fc7;
+      --sky: #32ade6;
+      --foam: #e8f7fc;
+      --mist: #f4fbfe;
+      --sand: #fff8ee;
+      --ink: #0b2433;
+      --muted: #4d6b7c;
+      --card: #ffffff;
+      --line: rgba(2, 119, 189, 0.14);
+      --shadow: 0 18px 50px rgba(4, 52, 79, 0.14);
+      --radius: 28px;
+      --max: 1120px;
+      font-family: "Avenir Next", "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--mist);
+      line-height: 1.5;
+    }
+
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    .wrap {
+      width: min(var(--max), calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(16px);
+      background: rgba(244, 251, 254, 0.82);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 68px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-size: 1.15rem;
+    }
+    .brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      box-shadow: 0 6px 16px rgba(2, 119, 189, 0.28);
+    }
+    .nav-links {
+      display: flex;
+      gap: 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ocean); }
+    .print-btn {
+      border: 0;
+      background: var(--ocean);
+      color: white;
+      font: inherit;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .print-btn:hover { background: var(--deep); }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      color: white;
+      background:
+        radial-gradient(1200px 500px at 80% -10%, rgba(50, 173, 230, 0.55), transparent 60%),
+        radial-gradient(800px 400px at 10% 20%, rgba(0, 199, 190, 0.28), transparent 55%),
+        linear-gradient(165deg, #04344f 0%, #0277bd 48%, #00a3d9 100%);
+      padding: 72px 0 0;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 40px;
+      align-items: center;
+      padding-bottom: 36px;
+    }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 18px 0 14px;
+      font-size: clamp(2.6rem, 6vw, 4.6rem);
+      line-height: 0.95;
+      letter-spacing: -0.05em;
+    }
+    h1 span { color: #b8f3ff; }
+    .lede {
+      font-size: 1.18rem;
+      max-width: 34rem;
+      color: rgba(255, 255, 255, 0.88);
+      margin: 0 0 28px;
+    }
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .hero-pills span {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 620px;
+    }
+    .phone, .watch, .browser {
+      position: absolute;
+      background: #0b1c28;
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.28);
+    }
+    .phone {
+      width: 248px;
+      height: 508px;
+      right: 24px;
+      top: 0;
+      border-radius: 38px;
+      padding: 12px;
+      border: 3px solid #1b3344;
+      z-index: 2;
+    }
+    .phone-screen {
+      height: 100%;
+      border-radius: 28px;
+      overflow: hidden;
+      background: #f2f2f7;
+      color: #111;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 14px 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .temps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 0 12px;
+    }
+    .temp {
+      background: white;
+      border-radius: 16px;
+      padding: 10px 12px;
+    }
+    .temp small { color: #6b7c86; font-weight: 700; font-size: 0.68rem; }
+    .temp b { display: block; font-size: 1.7rem; letter-spacing: -0.04em; line-height: 1.1; }
+    .temp.pool b { color: var(--pool); }
+    .temp.spa b { color: #ff8a3d; }
+    .estimate {
+      margin: 10px 12px 0;
+      background: #fff4e8;
+      color: #9a4b12;
+      border-radius: 14px;
+      padding: 8px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .task-list { padding: 10px 12px; display: grid; gap: 8px; }
+    .task {
+      background: white;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .task small { display: block; color: #6b7c86; font-weight: 600; font-size: 0.64rem; }
+    .switch {
+      width: 36px;
+      height: 22px;
+      border-radius: 999px;
+      background: #d1d5db;
+      position: relative;
+      flex: none;
+    }
+    .switch.on { background: #34c759; }
+    .switch::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      top: 2px;
+      left: 2px;
+    }
+    .switch.on::after { left: 16px; }
+    .phone-dock {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 8px 14px;
+      background: rgba(255, 255, 255, 0.92);
+      font-size: 0.58rem;
+      font-weight: 700;
+      color: #5b6d78;
+    }
+
+    .watch {
+      width: 152px;
+      height: 198px;
+      left: 18px;
+      bottom: 228px;
+      border-radius: 40px;
+      padding: 11px;
+      border: 3px solid #1b3344;
+      z-index: 3;
+      overflow: hidden;
+    }
+    .watch-screen {
+      height: 100%;
+      border-radius: 30px;
+      background: #041018;
+      color: white;
+      padding: 12px 11px 10px;
+      overflow: hidden;
+    }
+    .watch-screen small { color: #7fd4f0; font-weight: 700; font-size: 0.62rem; }
+    .watch-temps { display: flex; justify-content: space-between; margin: 6px 0 4px; }
+    .watch-temps b { font-size: 1.1rem; }
+    .watch-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 4px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .browser {
+      width: 230px;
+      height: 142px;
+      left: 0;
+      bottom: 18px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: white;
+      color: #111;
+      z-index: 1;
+    }
+    .browser-chrome {
+      height: 28px;
+      background: #e8eef2;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #c5d0d6; }
+    .browser-body { padding: 10px; }
+    .browser-body .temps { padding: 0; }
+    .browser-body .temp b { font-size: 1.2rem; }
+
+    .wave {
+      display: block;
+      width: 100%;
+      height: 70px;
+    }
+
+    .bubbles span {
+      position: absolute;
+      bottom: -20px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.28);
+      animation: rise 9s linear infinite;
+    }
+    .bubbles span:nth-child(1) { left: 8%; animation-duration: 8s; }
+    .bubbles span:nth-child(2) { left: 18%; width: 8px; height: 8px; animation-delay: 1.4s; }
+    .bubbles span:nth-child(3) { left: 72%; animation-duration: 11s; }
+    .bubbles span:nth-child(4) { left: 86%; width: 16px; height: 16px; animation-delay: 2s; }
+    .bubbles span:nth-child(5) { left: 54%; width: 7px; height: 7px; animation-delay: 3.2s; }
+    @keyframes rise {
+      from { transform: translateY(0); opacity: 0.7; }
+      to { transform: translateY(-620px); opacity: 0; }
+    }
+
+    section { padding: 84px 0; scroll-margin-top: 80px; }
+    .section-kicker {
+      color: var(--ocean);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: 0.78rem;
+      margin: 0 0 8px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(1.9rem, 4vw, 3rem);
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+    }
+    .section-lead {
+      margin: 0 0 36px;
+      color: var(--muted);
+      font-size: 1.12rem;
+      max-width: 40rem;
+    }
+
+    .platforms {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .platform {
+      background: var(--card);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line);
+    }
+    .icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+    .icon svg { width: 26px; height: 26px; }
+    .platform h3 { margin: 0 0 6px; font-size: 1.15rem; }
+    .platform p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+    .mosaic {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .tile {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 28px;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+    .tile h3 { margin: 0 0 8px; font-size: 1.4rem; letter-spacing: -0.03em; }
+    .tile p { margin: 0; color: var(--muted); }
+    .tile.wide { grid-column: 1 / -1; }
+    .tile.ocean {
+      background: linear-gradient(145deg, #0277bd, #00a3d9);
+      color: white;
+    }
+    .tile.ocean p { color: rgba(255, 255, 255, 0.86); }
+    .tile.sand { background: var(--sand); }
+    .tile.mint { background: #e7fbf8; }
+    .tile.sun { background: #fff4d6; }
+
+    .site-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .site-pills span {
+      background: white;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      box-shadow: 0 6px 16px rgba(4, 52, 79, 0.08);
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .step {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 22px;
+      padding: 18px;
+    }
+    .step b {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: white;
+      color: var(--ocean);
+      margin-bottom: 10px;
+    }
+    .code {
+      margin-top: 18px;
+      background: #042433;
+      color: #b8f3ff;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.86rem;
+    }
+
+    .learn, .guest {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+    .guest { grid-template-columns: 0.9fr 1.1fr; }
+    .chart, .qr-card {
+      background: white;
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line);
+    }
+    .chart svg { width: 100%; height: auto; display: block; }
+    .chart-caption {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    .qr-card { text-align: center; padding: 24px; border-radius: 28px; }
+    .qr-card svg { width: 180px; height: 180px; margin: 0 auto 14px; }
+    .guest-name { font-weight: 800; font-size: 1.2rem; }
+    .guest-meta { color: var(--muted); font-size: 0.92rem; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+    .chip {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 14px;
+      font-weight: 700;
+      box-shadow: 0 8px 20px rgba(4, 52, 79, 0.06);
+    }
+
+    .more {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .more article {
+      background: white;
+      border-radius: 22px;
+      padding: 20px;
+      border: 1px solid var(--line);
+    }
+    .more h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .more p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+
+    footer {
+      background: var(--deep);
+      color: white;
+      padding: 48px 0 36px;
+    }
+    .foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: end;
+    }
+    footer p { margin: 8px 0 0; color: rgba(255, 255, 255, 0.72); }
+    .foot .brand img { width: 44px; height: 44px; }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+      .hero-grid, .mosaic, .learn, .guest, .platforms, .steps, .more, .foot {
+        grid-template-columns: 1fr;
+      }
+      .stage {
+        min-height: 0;
+        display: flex;
+        justify-content: center;
+        padding: 12px 0 8px;
+      }
+      .phone {
+        position: relative;
+        right: auto;
+        top: auto;
+      }
+      .watch, .browser { display: none; }
+      .tile.wide { grid-column: auto; }
+      section { padding: 64px 0; }
+      .foot { align-items: start; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .bubbles span { animation: none; display: none; }
+    }
+
+    @media print {
+      .nav, .print-btn, .bubbles { display: none !important; }
+      body { background: white; }
+      .hero { padding-top: 28px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      section { padding: 28px 0; break-inside: avoid; }
+      .tile, .platform, .more article, .chart, .qr-card { box-shadow: none; }
+      a { text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top">
+        <img src="icon.png" alt="">
+        Pool Status
+      </a>
+      <nav class="nav-links" aria-label="Page">
+        <a href="#screens">Screens</a>
+        <a href="#features">Features</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#more">More</a>
+      </nav>
+      <button class="print-btn" type="button" onclick="window.print()">Print sheet</button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="bubbles" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="wrap hero-grid">
+        <div>
+          <div class="kicker">Hayward AquaLogic · Raspberry Pi · Docker · Matter</div>
+          <h1>Come on in.<br><span>The water’s ready.</span></h1>
+          <p class="lede">Pool Status puts the backyard on every screen you already carry. Preheat the spa from the driveway, check the salt from the couch, and hand a guest a QR code for the weekend. Native Matter brings the same pool into Apple Home, Google Home, and Alexa.</p>
+          <div class="hero-pills">
+            <span>iPhone &amp; Apple Watch</span>
+            <span>Android</span>
+            <span>Web</span>
+            <span>Native Matter</span>
+            <span>Docker in one command</span>
+          </div>
+        </div>
+        <div class="stage" aria-hidden="true">
+          <div class="watch">
+            <div class="watch-screen">
+              <small>BACKYARD</small>
+              <div class="watch-temps">
+                <div>Pool<br><b>84°</b></div>
+                <div>Spa<br><b>102°</b></div>
+              </div>
+              <div class="watch-row"><span>Pool</span><span>On</span></div>
+              <div class="watch-row"><span>Preheat</span><span>42 min</span></div>
+              <div class="watch-row"><span>Lights</span><span>Off</span></div>
+            </div>
+          </div>
+          <div class="phone">
+            <div class="phone-screen">
+              <div class="phone-bar"><span>72° · Sunny</span><span>Backyard</span><span>Live</span></div>
+              <div class="temps">
+                <div class="temp pool"><small>POOL</small><b>84°F</b></div>
+                <div class="temp spa"><small>SPA</small><b>102°F</b></div>
+              </div>
+              <div class="estimate">Spa ready in 42 min · learned from your history</div>
+              <div class="task-list">
+                <div class="task"><div>Pool<small>Filter running, spillover</small></div><div class="switch on"></div></div>
+                <div class="task"><div>Spa Preheat<small>Ready by 7:30 PM</small></div><div class="switch on"></div></div>
+                <div class="task"><div>Spa Party<small>Blower, and lights after dark</small></div><div class="switch"></div></div>
+              </div>
+              <div class="phone-dock"><span>Equipment</span><span>Panel</span><span>Events</span><span>History</span></div>
+            </div>
+          </div>
+          <div class="browser">
+            <div class="browser-chrome"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>
+            <div class="browser-body">
+              <div class="temps">
+                <div class="temp pool"><small>POOL</small><b>84°F</b></div>
+                <div class="temp spa"><small>SPA · heating</small><b>96°F</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <svg class="wave" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#f4fbfe" d="M0 32c120 28 240 28 360 0s240-28 360 0 240 28 360 0 240-28 360 0v38H0z"/>
+      </svg>
+    </section>
+
+    <section id="screens">
+      <div class="wrap">
+        <p class="section-kicker">Every screen</p>
+        <h2>Phone, watch, browser. Same pool.</h2>
+        <p class="section-lead">Native apps and a web page share one address. Changes land the moment the controller reports them.</p>
+        <div class="platforms">
+          <article class="platform">
+            <div class="icon" style="background:#e7f4fb">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#0277bd" stroke-width="1.8"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M10 18.5h4"/></svg>
+            </div>
+            <h3>iPhone</h3>
+            <p>Dashboard, tasks, thermostat, history, panel, guests, and admin — sized to fit one screen.</p>
+          </article>
+          <article class="platform">
+            <div class="icon" style="background:#eef2ff">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#5856d6" stroke-width="1.8"><rect x="7" y="5" width="10" height="14" rx="3"/><path d="M9 5V3.8A1.8 1.8 0 0 1 10.8 2h2.4A1.8 1.8 0 0 1 15 3.8V5M9 19v1.2A1.8 1.8 0 0 0 10.8 22h2.4A1.8 1.8 0 0 0 15 20.2V19"/></svg>
+            </div>
+            <h3>Apple Watch</h3>
+            <p>Glance at pool and spa, flip the everyday switches, and get a nudge when the spa hits its setpoint.</p>
+          </article>
+          <article class="platform">
+            <div class="icon" style="background:#e8f8ef">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#1f9d55" stroke-width="1.8"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M10 6h4M11 18.5h2"/></svg>
+            </div>
+            <h3>Android</h3>
+            <p>The same jobs as iPhone: several pools, guest QR scan, heating estimates, history, and maintenance.</p>
+          </article>
+          <article class="platform">
+            <div class="icon" style="background:#fff4d6">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#c98400" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 19h8M12 17v2"/></svg>
+            </div>
+            <h3>Web</h3>
+            <p>Open the pool in a browser. The page and the apps share one hostname, with live updates over the same https.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" style="padding-top: 0;">
+      <div class="wrap">
+        <p class="section-kicker">What it does</p>
+        <h2>Built for real pool days.</h2>
+        <p class="section-lead">Everyday jobs up front. The deep controls are there when you want them.</p>
+        <div class="mosaic">
+          <article class="tile ocean wide">
+            <h3>Docker, then done.</h3>
+            <p>Four containers on a Raspberry Pi: HTTPS, the web page, the pool server, and history. Native Matter support sits beside them, so the pool shows up in Apple Home, Google Home, and Alexa.</p>
+            <div class="steps">
+              <div class="step"><b>1</b>Wire the Pi and a USB RS-485 adapter.</div>
+              <div class="step"><b>2</b>Set a hostname and secrets.</div>
+              <div class="step"><b>3</b>Run <code>make up</code>. Certificates renew on their own.</div>
+            </div>
+            <div class="code">export POOL_JWT_SECRET=… POOL_HE_DDNS_KEY=…<br>make up</div>
+          </article>
+          <article class="tile sand">
+            <h3>Several sites, one app.</h3>
+            <p>Keep the house pool, the cabin, and a friend’s setup in iPhone and Android. Each site has its own sign-in. Scan the Wi-Fi to find a server, or scan a guest QR.</p>
+            <div class="site-pills">
+              <span>Backyard</span>
+              <span>Cabin</span>
+              <span>Friend’s pool</span>
+            </div>
+          </article>
+          <article class="tile mint">
+            <h3>Guests get a QR of their own.</h3>
+            <p>Create a guest like sunny-otter, share a QR, and let it expire after the visit. They choose a password once. Viewers look, operators swim, and admins run the house.</p>
+          </article>
+          <article class="tile sun">
+            <h3>It learns how your pool and spa heat.</h3>
+            <p>Pool Status watches how fast each body of water actually warms, then estimates “ready in 42 minutes” or “ready by 7:30.” Schedule a preheat and it starts itself in time.</p>
+          </article>
+          <article class="tile">
+            <h3>Native Matter for the home apps you already use.</h3>
+            <p>Commission Pool Status on the LAN and drive Pool, Spa Preheat, lights, and temperatures from Apple Home, Google Home, and Alexa.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="learn">
+      <div class="wrap learn">
+        <div>
+          <p class="section-kicker">Temperature learning</p>
+          <h2>It learns how your pool and spa heat.</h2>
+          <p class="section-lead">Each body of water gets its own model from your history: heater, heat pump, air, sun, and how quickly the water moves. Estimates wait a few minutes after the pump starts, so the plumbing temperature stays out of the clock.</p>
+          <div class="chips">
+            <span class="chip">Pool and spa, learned separately</span>
+            <span class="chip">Minutes left, or the ready-at time</span>
+            <span class="chip">Heater + heat pump</span>
+          </div>
+        </div>
+        <div class="chart">
+          <svg viewBox="0 0 420 220" role="img" aria-label="Illustrative heating curve rising toward a setpoint">
+            <defs>
+              <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#ff8a3d" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#ff8a3d" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path d="M20 180 C 80 176, 110 150, 150 128 S 230 78, 280 62 S 360 48, 400 44 L 400 200 L 20 200 Z" fill="url(#fill)"/>
+            <path d="M20 180 C 80 176, 110 150, 150 128 S 230 78, 280 62 S 360 48, 400 44" fill="none" stroke="#ff8a3d" stroke-width="4" stroke-linecap="round"/>
+            <path d="M20 44 H400" stroke="#0277bd" stroke-dasharray="6 8" stroke-width="2"/>
+            <circle cx="280" cy="62" r="6" fill="#0277bd"/>
+            <text x="292" y="78" fill="#0277bd" font-size="13" font-weight="700">ready by 7:30</text>
+            <text x="24" y="36" fill="#4d6b7c" font-size="12" font-weight="700">104° setpoint</text>
+            <text x="24" y="198" fill="#4d6b7c" font-size="12">now</text>
+            <text x="368" y="198" fill="#4d6b7c" font-size="12">later</text>
+          </svg>
+          <div class="chart-caption"><span>Illustrative pool or spa warm-up</span><span>Learned from history</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="guests" style="background: #e8f7fc;">
+      <div class="wrap guest">
+        <div class="qr-card">
+          <svg viewBox="0 0 29 29" role="img" aria-label="Stylized guest QR code">
+            <rect width="29" height="29" fill="#fff"/>
+            <g fill="#111">
+              <rect x="1" y="1" width="7" height="7"/><rect x="2" y="2" width="5" height="5" fill="#fff"/><rect x="3" y="3" width="3" height="3"/>
+              <rect x="21" y="1" width="7" height="7"/><rect x="22" y="2" width="5" height="5" fill="#fff"/><rect x="23" y="3" width="3" height="3"/>
+              <rect x="1" y="21" width="7" height="7"/><rect x="2" y="22" width="5" height="5" fill="#fff"/><rect x="3" y="23" width="3" height="3"/>
+              <rect x="10" y="1" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="18" y="1" width="1" height="1"/>
+              <rect x="9" y="3" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/><rect x="17" y="3" width="1" height="1"/><rect x="19" y="4" width="1" height="1"/>
+              <rect x="10" y="6" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/>
+              <rect x="1" y="10" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/>
+              <rect x="9" y="9" width="2" height="2"/><rect x="12" y="10" width="1" height="1"/><rect x="14" y="9" width="2" height="1"/><rect x="17" y="10" width="1" height="2"/><rect x="19" y="9" width="1" height="1"/>
+              <rect x="21" y="10" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="25" y="10" width="2" height="1"/><rect x="27" y="12" width="1" height="1"/>
+              <rect x="2" y="12" width="1" height="1"/><rect x="4" y="13" width="2" height="1"/><rect x="8" y="12" width="1" height="2"/><rect x="10" y="13" width="1" height="1"/><rect x="13" y="12" width="1" height="2"/><rect x="16" y="13" width="2" height="1"/>
+              <rect x="20" y="12" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="24" y="12" width="1" height="2"/><rect x="26" y="14" width="1" height="1"/>
+              <rect x="1" y="15" width="1" height="1"/><rect x="3" y="16" width="1" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="11" y="15" width="2" height="2"/><rect x="15" y="16" width="1" height="1"/><rect x="18" y="15" width="1" height="2"/>
+              <rect x="21" y="16" width="2" height="1"/><rect x="25" y="15" width="1" height="1"/><rect x="27" y="16" width="1" height="1"/>
+              <rect x="9" y="19" width="1" height="1"/><rect x="11" y="18" width="1" height="2"/><rect x="14" y="19" width="2" height="1"/><rect x="17" y="18" width="1" height="1"/><rect x="19" y="19" width="1" height="1"/>
+              <rect x="10" y="21" width="1" height="1"/><rect x="12" y="22" width="2" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="20" y="21" width="1" height="2"/>
+              <rect x="9" y="24" width="2" height="1"/><rect x="13" y="25" width="1" height="1"/><rect x="16" y="24" width="1" height="2"/><rect x="19" y="25" width="2" height="1"/><rect x="23" y="24" width="1" height="1"/><rect x="25" y="26" width="2" height="1"/><rect x="22" y="27" width="1" height="1"/><rect x="27" y="24" width="1" height="1"/>
+              <rect x="10" y="27" width="1" height="1"/><rect x="14" y="27" width="2" height="1"/><rect x="18" y="27" width="1" height="1"/>
+            </g>
+          </svg>
+          <div class="guest-name">sunny-otter</div>
+          <div class="guest-meta">Guest · expires Sunday 6:00 PM</div>
+        </div>
+        <div>
+          <p class="section-kicker">Guest accounts</p>
+          <h2>Scan. Swim. Done.</h2>
+          <p class="section-lead">An admin makes a guest, shares the QR, and the camera does the rest. With Pool Status installed it opens the app; otherwise the browser. After the visit, the account archives itself and the weekend stays a weekend.</p>
+          <div class="chips">
+            <span class="chip">One-time setup link</span>
+            <span class="chip">Optional expiration</span>
+            <span class="chip">Viewer / Operator / Admin</span>
+            <span class="chip">Google, Apple, Microsoft sign-in</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="deploy">
+      <div class="wrap">
+        <p class="section-kicker">Easy deployment</p>
+        <h2>A Pi in the equipment room. HTTPS on the internet.</h2>
+        <p class="section-lead">Caddy proves the hostname to Let’s Encrypt through DNS, then renews the certificate on its own. Mongo keeps history on the Pi. Distroless images keep the running stack small.</p>
+        <div class="more">
+          <article>
+            <h3>One hostname</h3>
+            <p>The web page, REST API, and live socket share the same public name. The apps only need that address.</p>
+          </article>
+          <article>
+            <h3>Try it without hardware</h3>
+            <p><code>make sim</code> replays recorded controller traffic, so you can poke the apps before the adapter is wired.</p>
+          </article>
+          <article>
+            <h3>Native Matter</h3>
+            <p>Apple Home, Google Home, and Alexa can run Pool, Spa Preheat, lights, and temperatures through the Matter bridge on your LAN.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="more" style="padding-top: 0;">
+      <div class="wrap">
+        <p class="section-kicker">And the rest of the good stuff</p>
+        <h2>The panel, the graphs, the weather.</h2>
+        <div class="more">
+          <article>
+            <h3>Live dashboard</h3>
+            <p>Pool, spa, air, salt, weather, and what’s heating. Socket updates as the controller talks.</p>
+          </article>
+          <article>
+            <h3>Everyday tasks</h3>
+            <p>Pool, Spa Preheat, and Spa Party run the combination of valves and heaters for you.</p>
+          </article>
+          <article>
+            <h3>Nest-style thermostat</h3>
+            <p>Tap a temperature, spin the dial, keep heater and heat pump together or apart.</p>
+          </article>
+          <article>
+            <h3>History you can pinch</h3>
+            <p>Temperature and salt graphs with pan, zoom, and a calendar of days that have readings.</p>
+          </article>
+          <article>
+            <h3>Remote panel</h3>
+            <p>The controller’s two-line display and D-pad, for every menu the apps keep one tap away.</p>
+          </article>
+          <article>
+            <h3>Event log</h3>
+            <p>What changed, when, and Check System faults — live, with filters.</p>
+          </article>
+          <article>
+            <h3>Water flow</h3>
+            <p>Pool, spa, or spillover, with the valve lag the real equipment needs.</p>
+          </article>
+          <article>
+            <h3>Roles that stay clear</h3>
+            <p>Viewers see everything. Operators run the pool. Admins handle accounts, heating science, and maintenance.</p>
+          </article>
+          <article>
+            <h3>Find it on the LAN</h3>
+            <p>Add a site by scanning the network, typing a hostname, or reading a guest QR with the camera.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <div>
+        <a class="brand" href="#top">
+          <img src="icon.png" alt="">
+          Pool Status
+        </a>
+        <p>Your Hayward pool, on iPhone, Apple Watch, Android, and the web.</p>
+      </div>
+      <p>Raspberry Pi · Docker · Let’s Encrypt · Native Matter</p>
+    </div>
+  </footer>
+</body>
+</html>
