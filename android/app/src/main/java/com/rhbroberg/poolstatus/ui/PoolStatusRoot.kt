@@ -3,29 +3,30 @@ package com.rhbroberg.poolstatus.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.rhbroberg.poolstatus.SiteSession
-import com.rhbroberg.poolstatus.core.Connection
 import com.rhbroberg.poolstatus.core.WaterBody
 import kotlinx.coroutines.launch
 
@@ -34,8 +35,6 @@ fun PoolStatusRoot(session: SiteSession) {
     val openId by session.openId.collectAsState()
     val addingSite by session.addingSite.collectAsState()
     val authTick = session.store?.auth?.revision?.collectAsState()?.value
-    var adding by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     @Suppress("UNUSED_VARIABLE")
     val observedAuth = authTick
 
@@ -47,14 +46,12 @@ fun PoolStatusRoot(session: SiteSession) {
     }
 
     when {
-        adding || addingSite -> AddSiteScreen(session, onDone = {
-            adding = false
+        addingSite -> AddSiteScreen(session, onDone = {
             session.setAddingSite(false)
         }, onCancel = {
-            adding = false
             session.setAddingSite(false)
         })
-        openId == null -> SitesScreen(session, onAdd = { adding = true })
+        openId == null -> SitesScreen(session, onAdd = { session.setAddingSite(true) })
         session.store?.auth?.commissioning != null -> CommissioningScreen(session)
         session.store?.auth?.credentials == null -> SignInScreen(session)
         else -> SiteNav(session)
@@ -67,7 +64,8 @@ private fun SiteNav(session: SiteSession) {
     val store = session.store ?: return
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(0) }
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
 
     LaunchedEffect(store) {
         store.start(scope, reconnectSeconds = 30)
@@ -80,21 +78,55 @@ private fun SiteNav(session: SiteSession) {
         }
     }
 
+    fun openTab(destination: String) {
+        nav.navigate(destination) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (state.readings.isNotEmpty()) {
-                NavigationBar {
-                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0; nav.navigate("home") { popUpTo("home") } },
-                        icon = { Icon(Icons.Default.Tune, contentDescription = "Pool") }, label = { Text("Pool") })
-                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1; nav.navigate("equipment") },
-                        icon = { Icon(Icons.Default.Tune, contentDescription = "Equipment") }, label = { Text("Equipment") })
-                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2; nav.navigate("panel") },
-                        icon = { Icon(Icons.Default.SettingsRemote, contentDescription = "Remote Menu") }, label = { Text("Remote Menu") })
-                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3; nav.navigate("events") },
-                        icon = { Icon(Icons.Default.List, contentDescription = "Event Log") }, label = { Text("Event Log") })
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    val colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        unselectedTextColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    )
+                    NavigationBarItem(
+                        selected = route == "equipment",
+                        onClick = { openTab("equipment") },
+                        icon = { Icon(Icons.Default.Tune, contentDescription = "Equipment") },
+                        label = { Text("Equipment", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
+                        colors = colors
+                    )
+                    NavigationBarItem(
+                        selected = route == "panel",
+                        onClick = { openTab("panel") },
+                        icon = { Icon(Icons.Default.SettingsRemote, contentDescription = "Remote Menu") },
+                        label = { Text("Remote Menu", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
+                        colors = colors
+                    )
+                    NavigationBarItem(
+                        selected = route == "events",
+                        onClick = { openTab("events") },
+                        icon = { Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = "Event Log") },
+                        label = { Text("Event Log", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
+                        colors = colors
+                    )
                     if (store.auth.isAdmin) {
-                        NavigationBarItem(selected = tab == 4, onClick = { tab = 4; nav.navigate("maintenance") },
-                            icon = { Icon(Icons.Default.Build, contentDescription = "Maintenance") }, label = { Text("Maintenance") })
+                        NavigationBarItem(
+                            selected = route == "maintenance",
+                            onClick = { openTab("maintenance") },
+                            icon = { Icon(Icons.Default.Build, contentDescription = "Maintenance") },
+                            label = { Text("Maintenance", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
+                            colors = colors
+                        )
                     }
                 }
             }
@@ -103,23 +135,23 @@ private fun SiteNav(session: SiteSession) {
         NavHost(navController = nav, startDestination = "home", modifier = Modifier.padding(padding)) {
             composable("home") { DashboardScreen(session, nav) }
             composable("equipment") { EquipmentScreen(session, nav) }
-            composable("panel") { PanelScreen(session) }
-            composable("events") { EventLogScreen(session) }
+            composable("panel") { PanelScreen(session, nav) }
+            composable("events") { EventLogScreen(session, nav) }
             composable("maintenance") { MaintenanceScreen(session, nav) }
             composable("settings") { SettingsScreen(session, nav) }
             composable("thermostat/{water}") { entry ->
-                ThermostatScreen(session, WaterBody.valueOf(entry.arguments?.getString("water")!!.uppercase()))
+                ThermostatScreen(session, WaterBody.valueOf(entry.arguments?.getString("water")!!.uppercase()), nav)
             }
             composable("history/{water}") { entry ->
-                HistoryScreen(session, entry.arguments?.getString("water") ?: "pool")
+                HistoryScreen(session, entry.arguments?.getString("water") ?: "pool", nav)
             }
-            composable("salt") { HistoryScreen(session, "salt") }
-            composable("accounts") { AccountsScreen(session) }
-            composable("estimates") { HeatingEstimatesScreen(session) }
-            composable("reprocess") { ReprocessScreen(session) }
-            composable("signin-settings") { SignInSettingsScreen(session) }
-            composable("change-password") { ChangePasswordScreen(session) }
-            composable("site-editor") { SiteEditorScreen(session) }
+            composable("salt") { HistoryScreen(session, "salt", nav) }
+            composable("accounts") { AccountsScreen(session, nav) }
+            composable("estimates") { HeatingEstimatesScreen(session, nav) }
+            composable("reprocess") { ReprocessScreen(session, nav) }
+            composable("signin-settings") { SignInSettingsScreen(session, nav) }
+            composable("change-password") { ChangePasswordScreen(session, nav) }
+            composable("site-editor") { SiteEditorScreen(session, nav) }
         }
     }
 }

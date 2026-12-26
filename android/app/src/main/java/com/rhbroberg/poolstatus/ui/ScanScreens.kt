@@ -11,6 +11,8 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +20,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -74,20 +79,26 @@ fun QrScanScreen(onFound: (GuestLink) -> Unit, onCancel: () -> Unit) {
         else onFound(link)
     }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Scan QR Code") }, navigationIcon = { TextButton(onClick = onCancel) { Text("Cancel") } })
-    }) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            PoolTopBar(title = { Text("Scan QR Code") }, navigationIcon = { TextButton(onClick = onCancel) { Text("Cancel") } })
+        }
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
                 when {
                     granted -> CameraPreview(onText = ::take)
-                    else -> Text("Allow the camera, or paste the guest’s link below.")
+                    else -> Text("Allow the camera, or paste the guest’s link below.", color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(problem ?: "Point the camera at the guest QR code an admin shared.")
+            Column(
+                Modifier.padding(16.dp).clip(RoundedCornerShape(CardCorner)).background(poolCardColor()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(problem ?: "Point the camera at the guest QR code an admin shared.", color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 OutlinedTextField(pasted, { pasted = it }, label = { Text("Guest QR / join link") }, modifier = Modifier.fillMaxWidth().testTag("scan-paste"))
-                Button(onClick = { take(pasted) }, enabled = pasted.isNotBlank(), modifier = Modifier.testTag("scan-paste-open")) { Text("Open Link") }
+                Button(onClick = { take(pasted) }, enabled = pasted.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("scan-paste-open")) { Text("Open Link") }
             }
         }
     }
@@ -165,8 +176,10 @@ fun NetworkScanScreen(onChoose: (String) -> Unit, onCancel: () -> Unit) {
     val port = portText.toIntOrNull()?.takeIf { it in 1..65535 }
     val timeoutMs = ((timeoutText.toDoubleOrNull() ?: 1.5) * 1000).toLong().coerceIn(500, 10_000)
 
-    Scaffold(topBar = {
-        TopAppBar(
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+        PoolTopBar(
             title = { Text("Scan Network") },
             navigationIcon = { TextButton(onClick = { job?.cancel(); onCancel() }) { Text("Cancel") } },
             actions = {
@@ -207,10 +220,14 @@ fun NetworkScanScreen(onChoose: (String) -> Unit, onCancel: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Looking for pool servers…")
             }
-            Text("Servers Found")
+            Text("Servers Found", style = MaterialTheme.typography.titleMedium)
             found.forEach { server ->
-                TextButton(onClick = { onChoose(server.address) }, modifier = Modifier.testTag("found-${server.address}")) {
-                    Text("${server.address}  ${server.version}")
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(TileCorner)).background(poolCardColor())
+                        .clickable { onChoose(server.address) }.padding(14.dp).testTag("found-${server.address}")
+                ) {
+                    Text(server.address, style = MaterialTheme.typography.titleSmall)
+                    Text(server.version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (!scanning && found.isEmpty() && total > 0) {
