@@ -273,18 +273,9 @@ UserSchema.statics.assignLegacyRoles = async function() {
     return modifiedCount;
 };
 
-UserSchema.pre('save', function(next) {
-    var user = this;
-
-    if (user.isModified('password')) {
-        bcrypt.genSalt(10, (err, salt) => {
-            bcrypt.hash(user.password as string, salt!, (err, hash) => {
-                user.password = hash;
-                next();
-            });
-        });
-    } else {
-        next();
+UserSchema.pre('save', async function() {
+    if (this.isModified('password')) {
+        this.password = await bcrypt.hash(this.password as string, 10);
     }
 });
 

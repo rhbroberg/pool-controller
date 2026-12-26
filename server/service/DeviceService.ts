@@ -5,7 +5,6 @@ require('../config/config');
 const _ = require('lodash'); // eslint-disable-line no-unused-vars
 
 var { mongoose } = require('../mongoose'); // eslint-disable-line no-unused-vars
-var { ObjectID } = require('mongodb'); // eslint-disable-line no-unused-vars
 var { Event } = require('../models/event');
 var utils = require('../utils/writer');
 const { panelLabels } = require('../protocol/events');

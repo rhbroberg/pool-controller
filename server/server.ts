@@ -31,7 +31,6 @@ const weatherJob = require('./jobs/weather');
 const accountsJob = require('./jobs/accounts');
 
 var { mongoose } = require('./mongoose');
-var { ObjectID } = require('mongodb'); // eslint-disable-line no-unused-vars
 var { Event } = require('./models/event');
 var { Rollup } = require('./models/rollup');
 var { WeatherHour, WeatherDay } = require('./models/weather');

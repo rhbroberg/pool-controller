@@ -62,7 +62,7 @@ var acquire = async (name: string) => {
         return await JobState.findOneAndUpdate(
             { _id: name, $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }, { leaseOwner: OWNER }] },
             { $set: { leaseOwner: OWNER, leaseUntil: new Date(now.getTime() + LEASE_MS) } },
-            { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }).lean();
     } catch (e: any) {
         // the upsert collides with the document another process holds the lease on
         if (e.code === 11000) {

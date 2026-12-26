@@ -38,7 +38,7 @@ export function label(name: string): string {
  * details   optional [{ name, value }] such as the device and requested state
  **/
 export async function record(user: AuthUser | string | null | undefined, message: string, details?: { name: string; value: unknown }[]) {
-    const name = user && typeof user === 'object' && user.email ? user.email : user;
+    const name = user && typeof user === 'object' ? user.email : user;
     try {
         const doc = await Event.create({
             _id: new mongoose.Types.ObjectId(),
