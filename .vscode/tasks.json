@@ -38,6 +38,15 @@
             "problemMatcher": []
         },
         {
+            "label": "Test MCP server",
+            "detail": "MCP tools, HTTP auth and stdio; needs nothing running",
+            "type": "shell",
+            "command": "npm test",
+            "options": { "cwd": "${workspaceFolder}/mcp" },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
             "label": "Scan Docker images",
             "detail": "builds the images and fails on critical or high CVEs Docker Scout knows a fix for; needs Docker",
             "type": "shell",
