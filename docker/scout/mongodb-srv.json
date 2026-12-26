@@ -1,0 +1,14 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/rhbroberg/pool-controller/vex/2026-12-26",
+  "author": "rhbroberg",
+  "timestamp": "2026-12-26T00:00:00Z",
+  "version": 1,
+  "statements": [{
+    "vulnerability": { "name": "CVE-2026-126837" },
+    "products": [{ "@id": "pkg:docker/rhbroberg/pool-controller" }],
+    "status": "not_affected",
+    "justification": "vulnerable_code_not_in_execute_path",
+    "impact_statement": "The pool image talks to Mongo with mongodb:// URIs, never mongodb+srv://, so the driver never resolves SRV records. Mongoose 8 stays on the 6.x driver; the SRV fix is only in driver 7.8.0."
+  }]
+}
