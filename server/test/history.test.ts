@@ -21,64 +21,76 @@ const GAP = { from: 100, to: 110 };
  * swinging daily, salt once a day, the filter on twelve hours a day and the heater an hour on
  * even days; plus a user action long ago and one recently
  **/
-var generate = (now: any) => {
+const addReading = (events: any[], eventType: any, t: any, name: any, value: any) => events.push({
+    _id: new mongoose.Types.ObjectId(), source: 'test', eventType, timestamp: new Date(t), status: [{ name, value }]
+});
+
+const recordWater = (events: any[], state: any, t: number, inGap: boolean, hour: number, dayNumber: number) => {
+    const nextPool = Math.round(78 + 6 * Math.sin(2 * Math.PI * t / DAY_MS) + 3 * Math.sin(2 * Math.PI * t / (9 * DAY_MS)));
+    if (!inGap && nextPool !== state.pool) {
+        state.pool = nextPool;
+        addReading(events, 'info', t, 'pool temp', state.pool);
+    }
+    if (!inGap && hour === 12 && new Date(t).getUTCMinutes() === 0) {
+        addReading(events, 'info', t, 'salt', dayNumber % 2 === 0 ? 3100 : 3200);
+    }
+};
+
+const recordEquipment = (events: any[], state: any, t: number, hour: number, dayNumber: number) => {
+    const nextFilter = hour >= 12 ? 1 : 0;
+    if (nextFilter !== state.filter) {
+        state.filter = nextFilter;
+        addReading(events, 'status', t, 'filter', state.filter);
+    }
+    const nextHeater = dayNumber % 2 === 0 && hour === 14 ? 1 : 0;
+    if (nextHeater !== state.heater) {
+        state.heater = nextHeater;
+        addReading(events, 'status', t, 'heater1', state.heater);
+    }
+};
+
+const recordSpa = (events: any[], state: any, t: number, inGap: boolean, hour: number, dayNumber: number, daysAgo: number) => {
+    // weekly, plus one day in the gap when the pool has no temperature
+    const onTheHour = hour === 16 && new Date(t).getUTCMinutes() === 0;
+    const weeklySpa = dayNumber % 7 === 0 && !inGap;
+    const spaOnly = inGap && Math.floor(daysAgo) === GAP.from + 3;
+    if (onTheHour && (weeklySpa || spaOnly)) {
+        addReading(events, 'info', t, 'spa temp', 101);
+    }
+    // the spa filter runs through the weekly reading and the next morning, when the
+    // temperature merely holds; the gap's reading is taken while it is off
+    const spaRunning = !inGap && ((dayNumber % 7 === 0 && hour >= 15 && hour < 18) || (dayNumber % 7 === 1 && hour >= 10 && hour < 12));
+    const nextAux = spaRunning ? 1 : 0;
+    if (nextAux !== state.aux14) {
+        state.aux14 = nextAux;
+        addReading(events, 'status', t, 'aux14', state.aux14);
+    }
+};
+
+const generate = (now: any) => {
     const start = Math.floor((now - HISTORY_DAYS * DAY_MS) / HOUR_MS) * HOUR_MS;
     const end = Math.floor((now - HOUR_MS) / HOUR_MS) * HOUR_MS;
-    const events = [];
-    const add = (eventType: any, t: any, name: any, value: any) => events.push({
-        _id: new mongoose.Types.ObjectId(), source: 'test', eventType, timestamp: new Date(t), status: [{ name, value }]
-    });
-    let pool: any;
-    let filter: any;
-    let heater: any;
-    let aux14: any;
+    const events: any[] = [];
+    const state = { pool: undefined as any, filter: undefined as any, heater: undefined as any, aux14: undefined as any };
     for (let t = start; t < end; t += HOUR_MS / 2) {
         const daysAgo = (now - t) / DAY_MS;
         const inGap = daysAgo >= GAP.from && daysAgo < GAP.to;
         const hour = new Date(t).getUTCHours();
         const dayNumber = Math.floor(t / DAY_MS);
-        const nextPool = Math.round(78 + 6 * Math.sin(2 * Math.PI * t / DAY_MS) + 3 * Math.sin(2 * Math.PI * t / (9 * DAY_MS)));
-        if (!inGap && nextPool !== pool) {
-            pool = nextPool;
-            add('info', t, 'pool temp', pool);
-        }
-        if (!inGap && hour === 12 && new Date(t).getUTCMinutes() === 0) {
-            add('info', t, 'salt', dayNumber % 2 === 0 ? 3100 : 3200);
-        }
-        const nextFilter = hour >= 12 ? 1 : 0;
-        if (nextFilter !== filter) {
-            filter = nextFilter;
-            add('status', t, 'filter', filter);
-        }
-        const nextHeater = dayNumber % 2 === 0 && hour === 14 ? 1 : 0;
-        if (nextHeater !== heater) {
-            heater = nextHeater;
-            add('status', t, 'heater1', heater);
-        }
-        // weekly, plus one day in the gap when the pool has no temperature
-        const onTheHour = hour === 16 && new Date(t).getUTCMinutes() === 0;
-        const weeklySpa = dayNumber % 7 === 0 && !inGap;
-        const spaOnly = inGap && Math.floor(daysAgo) === GAP.from + 3;
-        if (onTheHour && (weeklySpa || spaOnly)) {
-            add('info', t, 'spa temp', 101);
-        }
-        // the spa filter runs through the weekly reading and the next morning, when the
-        // temperature merely holds; the gap's reading is taken while it is off
-        const spaRunning = !inGap && ((dayNumber % 7 === 0 && hour >= 15 && hour < 18) || (dayNumber % 7 === 1 && hour >= 10 && hour < 12));
-        const nextAux = spaRunning ? 1 : 0;
-        if (nextAux !== aux14) {
-            aux14 = nextAux;
-            add('status', t, 'aux14', aux14);
-        }
+        recordWater(events, state, t, inGap, hour, dayNumber);
+        recordEquipment(events, state, t, hour, dayNumber);
+        recordSpa(events, state, t, inGap, hour, dayNumber, daysAgo);
     }
-    events.push({ _id: new mongoose.Types.ObjectId(), eventType: 'action', source: 'rest', user: 'old-timer', message: 'Turned Lights on', timestamp: new Date(now - 390 * DAY_MS), status: [] });
-    events.push({ _id: new mongoose.Types.ObjectId(), eventType: 'action', source: 'rest', user: 'recent', message: 'Turned Lights off', timestamp: new Date(now - 10 * DAY_MS), status: [] });
+    events.push(
+        { _id: new mongoose.Types.ObjectId(), eventType: 'action', source: 'rest', user: 'old-timer', message: 'Turned Lights on', timestamp: new Date(now - 390 * DAY_MS), status: [] },
+        { _id: new mongoose.Types.ObjectId(), eventType: 'action', source: 'rest', user: 'recent', message: 'Turned Lights off', timestamp: new Date(now - 10 * DAY_MS), status: [] }
+    );
     return events;
 };
 
-var plan = (explained: any) => JSON.stringify(explained.queryPlanner ? explained.queryPlanner.winningPlan : explained);
+const plan = (explained: any) => JSON.stringify(explained.queryPlanner ? explained.queryPlanner.winningPlan : explained);
 
-var indexNames = (node: any, found: string[] = []) => {
+const indexNames = (node: any, found: string[] = []) => {
     if (!node || typeof node !== 'object') {
         return found;
     }
@@ -138,9 +150,7 @@ describe('long history', () => {
         connection = await mongoose.createConnection(server.uri).asPromise();
         db = connection.db;
         generated = generate(now);
-        for (let i = 0; i < generated.length; i += 5000) {
-            await db.collection('events').insertMany(generated.slice(i, i + 5000));
-        }
+        await db.collection('events').insertMany(generated);
     });
 
     after(async () => {
@@ -204,7 +214,7 @@ describe('long history', () => {
             await db.collection('jobs').updateOne({ _id: 'rollups' }, { $unset: { 'data.heatingRules': '' } });
 
             await runJob('rollups');
-            const redone = await stored.findOne(Object.assign({ start: original.start }, query));
+            const redone = await stored.findOne({ start: original.start, ...query });
             assert.equal(redone.sum, original.sum);
             assert.match((await runJob('rollups')).lastSummary, /rolled up 0 hours and 0 days/);
         });
@@ -216,7 +226,7 @@ describe('long history', () => {
             const to = new Date(now);
             const body = await history({ names: 'pool temp', from: from.toISOString(), to: to.toISOString(), maxPoints: 1000 });
             const pool = series(body, 'pool temp');
-            const expected = generated.filter((e: any) => e.status[0] && e.status[0].name === 'pool temp' && e.timestamp >= from && e.timestamp < to);
+            const expected = generated.filter((e: any) => e.status[0]?.name === 'pool temp' && e.timestamp >= from && e.timestamp < to);
             assert.equal(pool.resolution, 0);
             assert.equal(pool.downsampled, false);
             assert.deepEqual(pool.points.map((p: any) => p.v), expected.map((e: any) => e.status[0].value));
@@ -264,8 +274,8 @@ describe('long history', () => {
 
         it('returns finer buckets when zoomed in over the same window', async () => {
             const window = { names: 'pool temp', from: new Date(now - 60 * DAY_MS).toISOString(), to: new Date(now - 10 * DAY_MS).toISOString() };
-            const coarse = series(await history(Object.assign({ maxPoints: 400 }, window)), 'pool temp');
-            const fine = series(await history(Object.assign({ maxPoints: 700 }, window)), 'pool temp');
+            const coarse = series(await history({ maxPoints: 400, ...window }), 'pool temp');
+            const fine = series(await history({ maxPoints: 700, ...window }), 'pool temp');
             assert.equal(coarse.resolution, 21600);
             assert.equal(fine.resolution, 7200);
             assert.ok(fine.points.length > coarse.points.length);
@@ -290,8 +300,8 @@ describe('long history', () => {
         });
 
         it('returns history for dates chosen by the web page and the iOS app', async () => {
-            const fs = require('fs');
-            const path = require('path');
+            const fs = require('node:fs');
+            const path = require('node:path');
             const root = path.join(__dirname, '..', '..');
             const web = fs.readFileSync(path.join(root, 'web/public/js/history.ts'), 'utf8');
             const ios = fs.readFileSync(path.join(root, 'ios/PoolStatus/PoolStatusCore/Sources/PoolStatusCore/HistoryModel.swift'), 'utf8');
@@ -303,7 +313,11 @@ describe('long history', () => {
             };
             const from = new Date(now - 30 * DAY_MS).toISOString();
             const to = new Date(now).toISOString();
-            for (const [client, maxPoints] of Object.entries(clients)) {
+            const checkClient = async (entries: [string, number][], index: number) => {
+                if (index >= entries.length) {
+                    return;
+                }
+                const [client, maxPoints] = entries[index];
                 assert.ok(Number.isInteger(maxPoints) && maxPoints > 0, `${client} point count`);
                 const query = new URLSearchParams({
                     names: 'pool temp,ambient,filter,heating:pool:heater1,heating:pool:valve4',
@@ -316,7 +330,9 @@ describe('long history', () => {
                 for (const each of response.body.series) {
                     assert.ok(each.points.length <= 2000, `${client}: ${each.name} has ${each.points.length} points`);
                 }
-            }
+                await checkClient(entries, index + 1);
+            };
+            await checkClient(Object.entries(clients), 0);
         });
 
         it('caps the points a request can ask for', async () => {
@@ -330,7 +346,7 @@ describe('long history', () => {
             const response = await api('GET', `/history/availability?from=${new Date(now - 200 * DAY_MS).toISOString()}&to=${new Date(now).toISOString()}`);
             assert.equal(response.status, 200);
             const days = new Set(response.body.days.map((day: any) => day.date));
-            const spaDays = new Set(generated.filter((event: any) => event.status[0] && event.status[0].name === 'spa temp').map((event: any) => tz.dayKey(event.timestamp.getTime(), NEW_YORK)));
+            const spaDays = new Set(generated.filter((event: any) => event.status[0]?.name === 'spa temp').map((event: any) => tz.dayKey(event.timestamp.getTime(), NEW_YORK)));
             assert.equal(response.body.timeZone, NEW_YORK);
             assert.ok(response.body.days.every((day: any) => day.readings > 0));
             for (let ago = GAP.from + 1; ago < GAP.to - 1; ago++) {
@@ -357,14 +373,14 @@ describe('long history', () => {
             const poolDays = new Set(pool.body.days.map((day: any) => day.date));
             const spaDays = new Set(spa.body.days.map((day: any) => day.date));
             const spaOnly = generated.find((event: any) => {
-                const ago = event.status[0] && event.status[0].name === 'spa temp' ? (now - event.timestamp.getTime()) / DAY_MS : -1;
+                const ago = event.status[0]?.name === 'spa temp' ? (now - event.timestamp.getTime()) / DAY_MS : -1;
                 return ago >= GAP.from && ago < GAP.to;
             });
             assert.ok(spaOnly, 'the gap has a spa temperature and no pool temperature');
             const spaOnlyDay = tz.dayKey(spaOnly.timestamp.getTime(), NEW_YORK);
             assert.ok(!spaDays.has(spaOnlyDay), 'a spa temperature while the spa filter is off is not graphable');
             const running = generated.find((event: any) => {
-                if (!event.status[0] || event.status[0].name !== 'spa temp') {
+                if (event.status[0]?.name !== 'spa temp') {
                     return false;
                 }
                 const ago = (now - event.timestamp.getTime()) / DAY_MS;
@@ -375,7 +391,7 @@ describe('long history', () => {
             const heldDay = tz.dayKey(tz.addDays(tz.startOfDay(running.timestamp.getTime(), NEW_YORK), 1, NEW_YORK), NEW_YORK);
             assert.ok(spaDays.has(runningDay), 'the day the spa filter ran with a new temperature');
             assert.ok(spaDays.has(heldDay), 'the next morning the temperature held while the spa filter ran');
-            assert.ok(!generated.some((event: any) => event.status[0] && event.status[0].name === 'spa temp' && tz.dayKey(event.timestamp.getTime(), NEW_YORK) === heldDay));
+            assert.ok(!generated.some((event: any) => event.status[0]?.name === 'spa temp' && tz.dayKey(event.timestamp.getTime(), NEW_YORK) === heldDay));
             const poolOnly = [...poolDays].find((day: any) => !spaDays.has(day));
             assert.ok(poolOnly, 'a pool temperature does not mark the spa calendar');
             assert.equal((await api('GET', `/history/availability?names=ambient&from=${from}&to=${to}`)).status, 400);

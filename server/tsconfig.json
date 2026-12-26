@@ -30,7 +30,6 @@
     "coverage",
     "dist",
     "public/**",
-    "test/**",
     "tools/**"
   ]
 }
