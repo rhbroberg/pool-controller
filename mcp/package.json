@@ -1,0 +1,26 @@
+{
+    "name": "pool-mcp-server",
+    "version": "1.0.0",
+    "private": true,
+    "description": "MCP server for the pool controller: status, heating, tasks and equipment",
+    "type": "module",
+    "main": "src/index.ts",
+    "scripts": {
+        "start": "tsx src/index.ts",
+        "test": "node --import tsx --test \"test/**/*.test.ts\"",
+        "coverage": "c8 node --import tsx --test \"test/**/*.test.ts\"",
+        "typecheck": "tsc --noEmit"
+    },
+    "license": "ISC",
+    "dependencies": {
+        "@modelcontextprotocol/client": "^2.6.0",
+        "@modelcontextprotocol/server": "^2.6.0",
+        "tsx": "^4.23.15",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "^22.15.21",
+        "c8": "^10.1.3",
+        "typescript": "^5.9.3"
+    }
+}

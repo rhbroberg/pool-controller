@@ -1,0 +1,327 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod/v4';
+import {
+    EVENT_TYPES,
+    HEATED_BODIES,
+    HEATING_DEVICES,
+    LIGHT_IDS,
+    PANEL_KEYS,
+    SETPOINT_MAX,
+    SETPOINT_MIN,
+    WATER_MODES
+} from './catalog.js';
+import type { PoolClient } from './pool-client.js';
+import { errorResult, runTool } from './result.js';
+
+const confirmSchema = z.literal(true).describe('must be true; confirms a physical pool action');
+
+const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
+const writeHint = { readOnlyHint: false, destructiveHint: true, idempotentHint: true } as const;
+
+export type ToolRuntime = {
+    client: PoolClient;
+    allowControl: boolean;
+};
+
+export function registerTools(server: McpServer, runtime: ToolRuntime): void {
+    const { client } = runtime;
+
+    server.registerTool('get_account', {
+        title: 'Get account',
+        description: 'The pool account this MCP server is signed in as, including its role.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/users/me')));
+
+    server.registerTool('get_status', {
+        title: 'Get status',
+        description: 'Latest value of every pool status and info reading: temperatures, switches, salt, water flow.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/status')));
+
+    server.registerTool('list_devices', {
+        title: 'List devices',
+        description: 'Configured controller devices.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/devices')));
+
+    server.registerTool('get_device', {
+        title: 'Get device',
+        description: 'On/off state of one controller switch. Aliases: spafilter, yardlights, blower, heatpump.',
+        inputSchema: z.object({
+            deviceId: z.string().min(1).describe('switch name such as filter, lights, heater1, heatpump')
+        }),
+        annotations: readOnly
+    }, async ({ deviceId }) => runTool(() => client.get(`/devices/${encodeURIComponent(deviceId)}`)));
+
+    server.registerTool('get_tasks', {
+        title: 'Get tasks',
+        description: 'Pool, spa preheat and spa party task state, including a scheduled preheat and whether it is dark.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/tasks')));
+
+    server.registerTool('get_heating', {
+        title: 'Get heating',
+        description: 'Setpoints, heater and heat pump state, and the heating estimate when a pump and heat source are running.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/heating')));
+
+    server.registerTool('get_setpoint', {
+        title: 'Get setpoint',
+        description: 'The setpoint one heating device uses for the pool or spa.',
+        inputSchema: z.object({
+            body: z.enum(HEATED_BODIES),
+            device: z.enum(HEATING_DEVICES)
+        }),
+        annotations: readOnly
+    }, async ({ body, device }) => runTool(() => client.get(`/heating/setpoints/${body}/${device}`)));
+
+    server.registerTool('get_heating_model', {
+        title: 'Get heating model',
+        description: 'The heating model the estimates use, or null until one has been saved.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/heating/model')));
+
+    server.registerTool('get_weather', {
+        title: 'Get weather',
+        description: "Today's forecast at the pool zip code, as last fetched.",
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/weather')));
+
+    server.registerTool('get_history', {
+        title: 'Get history',
+        description: 'Recorded readings for named series in a time window.',
+        inputSchema: z.object({
+            names: z.array(z.string().min(1)).min(1).describe('readings such as pool temp, spa temp, salt, heater1'),
+            from: z.string().optional().describe('ISO 8601 start; defaults to 24 hours before to'),
+            to: z.string().optional().describe('ISO 8601 end, exclusive; defaults to now'),
+            maxPoints: z.number().int().min(10).max(5000).optional(),
+            resolution: z.number().int().min(60).optional().describe('shortest bucket in seconds')
+        }),
+        annotations: readOnly
+    }, async ({ names, from, to, maxPoints, resolution }) => runTool(() => client.get('/history', {
+        names, from, to, maxPoints, resolution
+    })));
+
+    server.registerTool('get_history_availability', {
+        title: 'Get history availability',
+        description: 'Local days that have pool temp, spa temp or salt readings.',
+        inputSchema: z.object({
+            names: z.array(z.string().min(1)).optional(),
+            from: z.string().optional(),
+            to: z.string().optional()
+        }),
+        annotations: readOnly
+    }, async ({ names, from, to }) => runTool(() => client.get('/history/availability', { names, from, to })));
+
+    server.registerTool('get_events', {
+        title: 'Get events',
+        description: 'A page of the event log, newest first unless order is asc.',
+        inputSchema: z.object({
+            types: z.array(z.enum(EVENT_TYPES)).optional(),
+            user: z.string().optional(),
+            cursor: z.string().optional(),
+            order: z.enum(['desc', 'asc']).optional(),
+            limit: z.number().int().min(1).max(200).optional()
+        }),
+        annotations: readOnly
+    }, async ({ types, user, cursor, order, limit }) => runTool(() => client.get('/events', {
+        types, user, cursor, order, limit
+    })));
+
+    server.registerTool('get_event_users', {
+        title: 'Get event users',
+        description: 'Account names that have recorded actions, for filtering the event log.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/events/users')));
+
+    server.registerTool('get_panel_display', {
+        title: 'Get panel display',
+        description: 'The most recent text shown on the AquaLogic panel.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/panel/display', undefined, [200, 404])));
+
+    server.registerTool('get_system_info', {
+        title: 'Get system info',
+        description: 'Pool controller service identity, API version and git commit.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/system/info')));
+
+    server.registerTool('get_temperature_summary', {
+        title: 'Get temperature summary',
+        description: 'Pool and spa temperature summary from the environment API.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/temperature')));
+
+    server.registerTool('get_pool_temperature', {
+        title: 'Get pool temperature',
+        description: 'Temperature status for the pool or spa body.',
+        inputSchema: z.object({
+            body: z.enum(HEATED_BODIES)
+        }),
+        annotations: readOnly
+    }, async ({ body }) => runTool(() => client.get(`/temperature/${body}`)));
+
+    server.registerTool('get_heater_state', {
+        title: 'Get heater state',
+        description: 'Heater state for the pool or spa body.',
+        inputSchema: z.object({
+            body: z.enum(HEATED_BODIES)
+        }),
+        annotations: readOnly
+    }, async ({ body }) => runTool(() => client.get(`/temperature/heater/${body}`)));
+
+    server.registerTool('list_filtration', {
+        title: 'List filtration',
+        description: 'Filtration pumps known to the environment API.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/filtration')));
+
+    server.registerTool('get_filtration', {
+        title: 'Get filtration',
+        description: 'On/off state of one filtration pump.',
+        inputSchema: z.object({
+            pumpId: z.string().min(1)
+        }),
+        annotations: readOnly
+    }, async ({ pumpId }) => runTool(() => client.get(`/filtration/${encodeURIComponent(pumpId)}`)));
+
+    server.registerTool('list_lights', {
+        title: 'List lights',
+        description: 'Lighting zones known to the lighting API.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/lighting')));
+
+    server.registerTool('get_light', {
+        title: 'Get light',
+        description: 'On/off state of the underwater or yard lights.',
+        inputSchema: z.object({
+            lightId: z.enum(LIGHT_IDS)
+        }),
+        annotations: readOnly
+    }, async ({ lightId }) => runTool(() => client.get(`/lighting/${lightId}`)));
+
+    if (!runtime.allowControl) {
+        return;
+    }
+
+    server.registerTool('set_device', {
+        title: 'Set device',
+        description: 'Turn a controller switch on or off. Requires confirm: true.',
+        inputSchema: z.object({
+            deviceId: z.string().min(1),
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ deviceId, on, confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to change equipment');
+        }
+        return runTool(() => client.put(`/devices/${encodeURIComponent(deviceId)}/${on}`));
+    });
+
+    server.registerTool('set_pool_task', {
+        title: 'Set pool task',
+        description: 'Turn the pool task on (spillover + filter) or off (filter off). Requires confirm: true.',
+        inputSchema: z.object({
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ on }) => runTool(() => client.put('/tasks/pool', { on }, [200, 409])));
+
+    server.registerTool('set_spa_preheat', {
+        title: 'Set spa preheat',
+        description: 'Start or stop spa preheat. Optional readyAt schedules heating. Requires confirm: true.',
+        inputSchema: z.object({
+            on: z.boolean(),
+            readyAt: z.string().optional().describe('ISO 8601 time the spa should be ready'),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ on, readyAt }) => {
+        const body: { on: boolean; readyAt?: string } = { on };
+        if (on && readyAt) {
+            body.readyAt = readyAt;
+        }
+        return runTool(() => client.put('/tasks/spaPreheat', body, [200, 409]));
+    });
+
+    server.registerTool('set_spa_party', {
+        title: 'Set spa party',
+        description: 'Start or stop spa party (preheat plus blower, and lights when dark). Requires confirm: true.',
+        inputSchema: z.object({
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ on }) => runTool(() => client.put('/tasks/spaParty', { on }, [200, 409])));
+
+    server.registerTool('set_water_mode', {
+        title: 'Set water mode',
+        description: 'Set water flow to pool, spa or spillover. Requires confirm: true.',
+        inputSchema: z.object({
+            mode: z.enum(WATER_MODES),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ mode }) => runTool(() => client.put(`/water/mode/${mode}`)));
+
+    server.registerTool('set_setpoint', {
+        title: 'Set setpoint',
+        description: `Set a pool or spa heater/heat-pump setpoint (${SETPOINT_MIN}–${SETPOINT_MAX}°F). Requires confirm: true.`,
+        inputSchema: z.object({
+            body: z.enum(HEATED_BODIES),
+            device: z.enum(HEATING_DEVICES),
+            degrees: z.number().int().min(SETPOINT_MIN).max(SETPOINT_MAX),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ body, device, degrees }) =>
+        runTool(() => client.put(`/heating/setpoints/${body}/${device}/${degrees}`)));
+
+    server.registerTool('press_panel_key', {
+        title: 'Press panel key',
+        description: 'Press one AquaLogic panel key. Requires confirm: true.',
+        inputSchema: z.object({
+            key: z.enum(PANEL_KEYS),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ key }) => runTool(() => client.put(`/panel/keys/${key}`)));
+
+    server.registerTool('set_filtration', {
+        title: 'Set filtration',
+        description: 'Turn a filtration pump on or off. Requires confirm: true.',
+        inputSchema: z.object({
+            pumpId: z.string().min(1),
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ pumpId, on }) =>
+        runTool(() => client.put(`/filtration/${encodeURIComponent(pumpId)}/${on}`)));
+
+    server.registerTool('set_heater', {
+        title: 'Set heater',
+        description: 'Turn the pool or spa heater on or off. Requires confirm: true.',
+        inputSchema: z.object({
+            body: z.enum(HEATED_BODIES),
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ body, on }) =>
+        runTool(() => client.put(`/temperature/heater/${body}/${on ? 'on' : 'off'}`)));
+
+    server.registerTool('set_light', {
+        title: 'Set light',
+        description: 'Turn underwater or yard lights on or off. Requires confirm: true.',
+        inputSchema: z.object({
+            lightId: z.enum(LIGHT_IDS),
+            on: z.boolean(),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ lightId, on }) => runTool(() => client.put(`/lighting/${lightId}/${on}`)));
+}
