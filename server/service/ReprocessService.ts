@@ -13,7 +13,7 @@ import type { ReprocessRunState } from '../types/domain';
 import { Event as EventModel } from '../models/event';
 const Event: any = EventModel;
 import { EventFactory } from '../protocol/eventfactory';
-import { FrameInterpreter, HEATER_MODE } from '../protocol/interpreter';
+import { FrameInterpreter, HEATER_MODE, HEAT_PUMP_MODE } from '../protocol/interpreter';
 import { framesIn } from '../protocol/parse';
 import { statusMap } from '../protocol/events';
 import * as rollups from './RollupService';
@@ -123,15 +123,17 @@ var stateBefore = async (from: any) => {
         return entry && typeof entry.value === 'number' ? entry.value : undefined;
     };
     const switchNames = statusMap.flat();
-    const [readings, switches, heaterAuto] = await Promise.all([
+    const [readings, switches, heaterAuto, heatPumpAuto] = await Promise.all([
         Promise.all(READINGS.map((name) => last('info', name))),
         Promise.all(switchNames.map((name: any) => last('status', name))),
-        last('info', HEATER_MODE)
+        last('info', HEATER_MODE),
+        last('info', HEAT_PUMP_MODE)
     ]);
     return {
         readings: Object.fromEntries(READINGS.map((name, index) => [name, readings[index]])),
         switchesOn: switchNames.filter((name: any, index: any) => switches[index] === 1),
-        heaterAuto
+        heaterAuto,
+        heatPumpAuto
     };
 };
 

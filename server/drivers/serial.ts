@@ -126,11 +126,22 @@ const writeEvent = (message: Buffer): Promise<void> => {
     return Promise.resolve();
 };
 
-/** Drop unsent key frames once the panel has confirmed — leftover repeats can toggle back. */
-const cancelPending = () => {
-    if (pendingTx.length > 0) {
-        logger.debug(`serial TX cancelled (${pendingTx.length} dropped)`);
+/** Drop unsent key frames once the panel has confirmed — leftover repeats can toggle back.
+ * Given frames, drop only those keys and keep the ones queued for other equipment. */
+const cancelPending = (frames?: Buffer | Buffer[]) => {
+    if (pendingTx.length === 0) {
+        return;
+    }
+    const before = pendingTx.length;
+    if (frames === undefined) {
         pendingTx.length = 0;
+    } else {
+        const keys = new Set((Array.isArray(frames) ? frames : [frames]).map((frame) => frame.toString('hex')));
+        const kept = pendingTx.filter((frame) => !keys.has(frame.toString('hex')));
+        pendingTx.splice(0, pendingTx.length, ...kept);
+    }
+    if (before !== pendingTx.length) {
+        logger.debug(`serial TX cancelled (${before - pendingTx.length} dropped)`);
     }
 };
 

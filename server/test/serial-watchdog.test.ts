@@ -186,4 +186,21 @@ describe('serial port watchdog', () => {
         latest().emit('data', KEEP_ALIVE);
         assert.deepEqual(latest().written, [KEY_FRAME]);
     });
+
+    it('cancels only the confirmed key and keeps other equipment’s queued keys', async () => {
+        start();
+        const spa = Buffer.from('1002008c0100000002000000020000a31003', 'hex');
+        const heatPump = Buffer.from('1002008c0100000200000002000000a31003', 'hex');
+        const menu = Buffer.from('1002008c0102000000020000000000a11003', 'hex');
+        await serial.writeEvent(spa);
+        await serial.writeEvent(heatPump);
+        await serial.writeEvent(spa);
+        await serial.writeEvent(menu);
+        serial.cancelPending(Buffer.from(spa));
+        serial.cancelPending([menu]);
+        for (let n = 0; n < 3; n++) {
+            latest().emit('data', KEEP_ALIVE);
+        }
+        assert.deepEqual(latest().written, [heatPump]);
+    });
 });

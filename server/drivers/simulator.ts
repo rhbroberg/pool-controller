@@ -35,6 +35,7 @@ var statusTemplate: any;
 var displayTemplate: any;
 var switchMask = 0;
 var heaterAuto = false;
+var heatPumpAuto = false;
 var echoUntil = 0;
 var spaTempShownAt = 0;
 var temperaturesShown = 0;
@@ -71,6 +72,7 @@ var loadCapture = (filename: any) => {
         if (kind === 'StatusEvent' && !statusTemplate) {
             statusTemplate = frame;
             switchMask = event.rawMask() >>> 0;
+            heatPumpAuto = isOn('valve4');
         }
         // 4 header bytes, 40 characters, a NUL, the checksum and the trailer
         if (kind === 'DisplayUpdateEvent' && !displayTemplate && frame.length === 49) {
@@ -87,6 +89,7 @@ var loadCapture = (filename: any) => {
             kind,
             frame,
             heater: text && typeof event.getHeater1Mode() !== 'undefined',
+            heatPump: text && typeof event.getHeatPumpMode() !== 'undefined',
             pool: typeof poolTemp !== 'undefined',
             // spa (and other reading screens) from the capture are dropped; the loop injects spa itself
             recordedReading: text && (typeof poolTemp !== 'undefined'
@@ -129,6 +132,7 @@ var displayFrame = (line1: any, line2: any) => {
 };
 
 var heaterFrame = () => displayFrame('Heater1', heaterAuto ? 'Auto Control' : 'Manual Off');
+var heatPumpFrame = () => displayFrame('Heat Pump', heatPumpAuto ? 'Auto Control' : 'Manual Off');
 
 var setSwitch = (name: any, on: any) => {
     const bit = 1 << StatusEvent.bitPosition(name);
@@ -164,12 +168,12 @@ var callsForHeat = (device: any) => {
     return Boolean(body) && heating.callsForHeat(body === 'spa' ? spaTempF : poolTempF, setpointValues[body][device]);
 };
 
-// the heater1 status bit is the heater firing, which it does in auto while its water is below the
-// setpoint; the heat pump has no bit of its own, so only its heat shows
+// The selected modes remain set while both pumps are off; the status bits report active heating.
 var updateHeaters = () => {
     const heaterFiring = heaterAuto && callsForHeat('heater1');
-    const heatPumpRunning = isOn('valve4') && callsForHeat('heatpump');
+    const heatPumpRunning = heatPumpAuto && callsForHeat('heatpump');
     setSwitch('heater1', heaterFiring);
+    setSwitch('valve4', heatPumpRunning);
     return { heaterFiring, heatPumpRunning };
 };
 
@@ -214,7 +218,7 @@ var listen = ((filename: any, cb: any) => {
 
     let next = 0;
     setInterval(() => {
-        const { kind, frame, heater, pool, recordedReading } = frames[next];
+        const { kind, frame, heater, heatPump, pool, recordedReading } = frames[next];
         next = (next + 1) % frames.length;
         if ((kind === 'DisplayUpdateEvent' || kind === 'WirelessDisplayEvent') && Date.now() < echoUntil) {
             return;
@@ -223,6 +227,9 @@ var listen = ((filename: any, cb: any) => {
             emit(statusFrame());
         } else if (heater) {
             emit(heaterFrame());
+            emit(heatPumpFrame());
+        } else if (heatPump) {
+            emit(heatPumpFrame());
         } else if (pool) {
             emit(displayFrame(`Pool Temp   ${poolTempF}_F`, ''));
         } else if ((kind === 'DisplayUpdateEvent' || kind === 'WirelessDisplayEvent')
@@ -234,6 +241,7 @@ var listen = ((filename: any, cb: any) => {
             const line = shown[temperaturesShown++ % shown.length];
             if (line === 'heater') {
                 emit(heaterFrame());
+                emit(heatPumpFrame());
             } else {
                 emit(line === 'spa'
                     ? displayFrame(`Spa Temp   ${spaTempF}_F`, '')
@@ -281,13 +289,22 @@ var writeEvent = ((message: any) => {
             logger.debug(`simulator: heater1 is now ${heaterAuto ? 'auto' : 'off'}`);
         }
 
+        if (pressed.includes('valve4')) {
+            heatPumpAuto = !heatPumpAuto;
+            if (displayTemplate) {
+                echoUntil = Date.now() + KEY_ECHO_MS;
+                emit(heatPumpFrame());
+            }
+            logger.debug(`simulator: heat pump is now ${heatPumpAuto ? 'auto' : 'off'}`);
+        }
+
         if (pressed.includes('spillover') && displayTemplate) {
             const mode = stepWaterMode();
             echoUntil = Date.now() + KEY_ECHO_MS;
             emit(displayFrame('SIMULATOR', `${mode.toUpperCase()} MODE`));
         }
 
-        pressed.filter((name: any) => !panelKeyLabels[name] && name !== 'heater1' && name !== 'spillover').forEach((name: any) => {
+        pressed.filter((name: any) => !panelKeyLabels[name] && name !== 'heater1' && name !== 'valve4' && name !== 'spillover').forEach((name: any) => {
             const statusName = name;
             const bit = StatusEvent.bitPosition(statusName);
             if (typeof bit === 'undefined') {

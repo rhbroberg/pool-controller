@@ -31,6 +31,8 @@ var readingText = ({name, value}: any, message: any) => {
         return `Salt ${value} ppm`;
     case 'heater1 mode':
         return `Heater ${value ? 'auto' : 'off'}`;
+    case 'valve4 mode':
+        return `Heat Pump ${value ? 'auto' : 'off'}`;
     default:
         return `${activity.label(name)} ${value}`;
     }

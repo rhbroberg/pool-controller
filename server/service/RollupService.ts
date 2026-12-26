@@ -14,7 +14,7 @@ import * as tz from '../utils/timezone';
 
 const HOUR = 3600;
 const DAY = 86400;
-const INFO_NAMES = ['pool temp', 'spa temp', 'ambient', 'salt', 'heater1 mode'];
+const INFO_NAMES = ['pool temp', 'spa temp', 'ambient', 'salt', 'heater1 mode', 'valve4 mode'];
 // a day "has data" when any of these was recorded; air temperature doesn't count
 const WATER_NAMES = ['pool temp', 'spa temp', 'salt'];
 const CIRCULATION = ['filter', 'aux14', 'spa', 'spillover'];

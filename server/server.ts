@@ -78,6 +78,9 @@ var factory = new EventFactory();
 // what has been seen, so only changes are stored; it starts empty rather than from the database
 var interpreter = new FrameInterpreter();
 var latestDisplay: any;
+var heatPumpDisplay = false;
+var heatPumpModeKnown = false;
+var heatPumpDisplaySeen = () => heatPumpDisplay;
 
 // drops indexes the models no longer list, such as the old status.0.name ones, and builds new ones
 var syncIndexes = () => Promise.all([Event, Rollup, WeatherHour, WeatherDay].map((model) => model.syncIndexes().then((dropped: any) => {
@@ -237,11 +240,18 @@ var dispatchEvent = (buf: Buffer, wire = stuff(buf)) => {
     }
 
     const timestamp = new Date().getTime();
+    const previousHeatPumpStatus = interpreter.enabledSwitches.includes('valve4');
+    const previouslyCirculating = interpreter.enabledSwitches.includes('filter') || interpreter.enabledSwitches.includes('aux14');
     const stored = interpreter.interpret(event);
     switch (event.constructor.name) {
         case 'DisplayUpdateEvent':
         case 'WirelessDisplayEvent':
             // the remote's screens carry readings too, but the panel's display is what's shown
+            if (typeof event.getHeatPumpMode() !== 'undefined') {
+                heatPumpModeKnown = true;
+                heatPumpDisplay = true;
+            }
+            confirmHeatingDisplay(event);
             if (event.constructor.name === 'DisplayUpdateEvent') {
                 latestDisplay = Object.assign(event.panelLines(), { timestamp: new Date(timestamp).toISOString() });
             }
@@ -261,6 +271,29 @@ var dispatchEvent = (buf: Buffer, wire = stuff(buf)) => {
             break;
         case 'StatusEvent':
             logger.debug('status: ', event.asString(), ';', event.prettyBits(1));
+            // The default display does not always cycle through the heat pump. Until it does,
+            // follow its output while water circulates and retain the mode when both pumps stop.
+            if (!heatPumpDisplaySeen()) {
+                const active = interpreter.enabledSwitches.includes('valve4');
+                const circulatingNow = interpreter.enabledSwitches.includes('filter') || interpreter.enabledSwitches.includes('aux14');
+                let mode = interpreter.heatPumpAuto;
+                if (active && (!previousHeatPumpStatus || typeof mode === 'undefined')) {
+                    mode = 1;
+                    heatPumpModeKnown = true;
+                } else if (previousHeatPumpStatus && !active && previouslyCirculating && circulatingNow) {
+                    mode = 0;
+                    heatPumpModeKnown = true;
+                } else if (typeof mode === 'undefined') {
+                    mode = active ? 1 : 0;
+                }
+                if (mode !== interpreter.heatPumpAuto) {
+                    interpreter.heatPumpAuto = mode;
+                    const changes = [{ name: 'valve4 mode', value: mode }];
+                    saveSwitchState(changes, null, 'info', timestamp).then(() => liveService.readings([
+                        { name: 'valve4 mode', category: 'info', value: mode, timestamp: new Date(timestamp) }
+                    ]));
+                }
+            }
             if (stored) {
                 logger.debug('storing changes', stored.diffs);
                 const switches = statusService.switchesOf(event, new Date(timestamp));
@@ -339,26 +372,68 @@ var handleHunk = (data: Buffer) => {
     });
 };
 
-// the heater's on/off is its mode from the display, not its status bit
+// the heater's and heat pump's on/off is the mode from the display, not their status bits
 var labelled = (name: string) => panelLabels[name] ? `${name} (${panelLabels[name]})` : name;
 
-var isSwitchOn = (name: string) => name === 'heater1' ? interpreter.heaterAuto === 1 : interpreter.enabledSwitches.includes(name);
+var isHeatingControl = (name: string) => name === 'heater1' || name === 'valve4';
+var heatingMode = (name: string) => name === 'heater1' ? interpreter.heaterAuto : interpreter.heatPumpAuto;
+var isSwitchOn = (name: string) => isHeatingControl(name) ? heatingMode(name) === 1 : interpreter.enabledSwitches.includes(name);
 
-// a keypress only toggles, so a request is confirmed by watching status frames rather than
+var cancelRequestFrames = (request: any) => {
+    if (typeof driver?.cancelPending === 'function') {
+        driver.cancelPending(request.wire || stuff(request.payload));
+    }
+};
+
+var queueControl = (wire: Buffer) => {
+    // USB delivers keep-alives in batches, so many polls miss the ~1ms reply window. Queue
+    // enough held-key repeats to cover ~1s of polls; cancelPending drops the rest on confirm.
+    const copies = Math.max(1, Number(process.env.POOL_CONTROL_TX_COPIES || 12) || 12);
+    for (let n = 0; n < copies; n++) {
+        driver.writeEvent(wire);
+    }
+    return copies;
+};
+
+// a keypress only toggles, so a request is confirmed by watching the controller rather than
 // pressed again; pressing again while a slow change (filter shutdown) is underway would reverse it.
 // Re-send early when USB-RS485 misses the keep-alive window; waiting until frame 20 (~40s)
 // outran the app's confirmation timeout. A second try mid-window covers a flaky first resend.
 const CONTROL_RESEND_AT_STATUS_FRAMES = [5, 15];
+
+var confirmControl = (request: any) => {
+    logger.info(`controller confirmed ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}`);
+    cancelRequestFrames(request);
+    // half duplex means we won't actually receive this event we just sent, so fake it
+    dispatchEvent(request.payload);
+};
+
+// The display reports a heating mode before the next status frame. Stop repeating the heating
+// key as soon as that mode appears, because each further press toggles it again.
+var confirmHeatingDisplay = (event: any) => {
+    const shown: string[] = [];
+    if (typeof event.getHeater1Mode() !== 'undefined') {
+        shown.push('heater1');
+    }
+    if (typeof event.getHeatPumpMode() !== 'undefined') {
+        shown.push('valve4');
+    }
+    if (!shown.length) {
+        return;
+    }
+    const confirmed = controlVerification.filter((request) => shown.includes(request.requestedChange) &&
+        isSwitchOn(request.requestedChange) === request.desiredOn);
+    if (confirmed.length) {
+        controlVerification = controlVerification.filter((request) => !confirmed.includes(request));
+        confirmed.forEach(confirmControl);
+    }
+};
+
 var verifyControlRequests = () => {
     controlVerification = controlVerification.filter((request) => {
         const on = isSwitchOn(request.requestedChange);
         if (on === request.desiredOn) {
-            logger.info(`controller confirmed ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}`);
-            if (driver.cancelPending) {
-                driver.cancelPending();
-            }
-            // half duplex means we won't actually receive this event we just sent, so fake it
-            dispatchEvent(request.payload);
+            confirmControl(request);
             return false;
         }
         request.statusFramesWaited = (request.statusFramesWaited || 0) + 1;
@@ -367,6 +442,7 @@ var verifyControlRequests = () => {
         }
         if (request.statusFramesWaited >= CONTROL_VERIFY_STATUS_FRAMES) {
             logger.warn(`controller did not confirm ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}`);
+            cancelRequestFrames(request);
             return false;
         }
         if (CONTROL_RESEND_AT_STATUS_FRAMES.includes(request.statusFramesWaited)) {
@@ -393,10 +469,12 @@ var expireControlRequests = () => {
         return;
     }
     controlVerification = controlVerification.filter((request) => !expired.includes(request));
-    expired.forEach((request) => logger.warn(`controller did not confirm ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}: no status from it in ${CONTROL_VERIFY_MS / 1000}s`));
-    if (driver?.cancelPending) {
-        driver.cancelPending();
-    }
+    expired.forEach((request) => {
+        logger.warn(`controller did not confirm ${labelled(request.requestedChange)} ${request.desiredOn ? 'on' : 'off'} for ${request.requestedBy}: not confirmed within ${CONTROL_VERIFY_MS / 1000}s (${request.statusFramesWaited || 0} status frames received)`);
+        if (!controlVerification.some((other) => other.requestedChange === request.requestedChange)) {
+            cancelRequestFrames(request);
+        }
+    });
 };
 const expiry = setInterval(expireControlRequests, 5000);
 expiry.unref?.();
@@ -409,11 +487,25 @@ var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: str
         throw new Error('the spillover key cycles the water flow mode; set the mode with PUT /water/mode/{mode}');
     }
     requireController();
-    if (whatChange === 'heater1' && typeof interpreter.heaterAuto === 'undefined') {
-        throw new Error('the panel has not shown the heater mode yet; try again shortly');
+    if (isHeatingControl(whatChange) && typeof heatingMode(whatChange) === 'undefined') {
+        const name = whatChange === 'heater1' ? 'heater' : 'heat pump';
+        throw new Error(`the panel has not shown the ${name} mode yet; try again shortly`);
     }
 
     const isOn = isSwitchOn(whatChange);
+    if (isHeatingControl(whatChange)) {
+        const pending = controlVerification.filter((request) => request.requestedChange === whatChange);
+        if (pending.length) {
+            if (pending.every((request) => request.desiredOn === desiredOn)) {
+                return isOn;
+            }
+            // The latest request replaces the earlier one. Remove its unsent repeats.
+            controlVerification = controlVerification.filter((request) => request.requestedChange !== whatChange);
+            cancelRequestFrames(pending[0]);
+        }
+    }
+    // Either heating device can be set to Auto or Off with both circulation pumps off.
+    // The controller starts heating in Auto when a pump starts.
     if (isOn === desiredOn) {
         return isOn;
     }
@@ -425,7 +517,7 @@ var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: str
     const wire = stuff(payload);
     // Queue immediately; the serial driver transmits on each keep-alive (~1ms window).
     // Wireless remotes repeat a held key every poll; three copies covers a missed USB turnaround
-    // without looking like separate toggles once the panel sees the press.
+    // without looking like separate toggles once the panel sees it.
     controlVerification.push({
         requestedChange: whatChange,
         desiredOn: desiredOn,
@@ -435,12 +527,7 @@ var controlListener = ((whatChange: string, desiredOn: boolean, requestedBy: str
         statusFramesWaited: 0,
         requestedAtMs: Date.now()
     });
-    // USB delivers keep-alives in batches, so many polls miss the ~1ms reply window. Queue
-    // enough held-key repeats to cover ~1s of polls; cancelPending drops the rest on confirm.
-    const copies = Math.max(1, Number(process.env.POOL_CONTROL_TX_COPIES || 12) || 12);
-    for (let n = 0; n < copies; n++) {
-        driver.writeEvent(wire);
-    }
+    const copies = queueControl(wire);
     logger.debug(`queued ${whatChange} ×${copies} for ${requestedBy}`);
 
     return isOn;
@@ -557,7 +644,7 @@ heatingService.registerStateSource(() => ({
     waterMode: currentWaterMode(),
     enabled: {
         heater1: typeof interpreter.heaterAuto === 'undefined' ? undefined : interpreter.heaterAuto === 1,
-        heatpump: interpreter.statusMask === 0 ? undefined : isSwitchOn('valve4')
+        heatpump: typeof interpreter.heatPumpAuto === 'undefined' ? undefined : interpreter.heatPumpAuto === 1
     },
     heaterFiring: interpreter.enabledSwitches.includes('heater1'),
     temperatures: { pool: knownTemp('pool temp'), spa: knownTemp('spa temp') },
@@ -574,7 +661,11 @@ if (driver && driver.setpoints) {
         // drop any unsent frame once the LCD has moved, so a late keep-alive cannot double-step
         clearPending: () => {
             if (typeof driver.cancelPending === 'function') {
-                driver.cancelPending();
+                driver.cancelPending(panelKeys.map((key) => {
+                    const press = new ControlEvent();
+                    press.toggleControls([key]);
+                    return stuff(press.payload());
+                }));
             }
         },
         display: () => latestDisplay
@@ -602,6 +693,8 @@ taskService.registerStateSource(() => ({
 // after a factory reset, forget what has been seen so the next frames are stored as new history
 systemService.registerResetListener(() => {
     interpreter.reset();
+    heatPumpDisplay = false;
+    heatPumpModeKnown = true;
     latestDisplay = undefined;
     controlRequests = [];
     controlVerification = [];
@@ -641,6 +734,19 @@ if (argv.jobsOnly) {
     logger.info('running maintenance jobs only; no web server or controller');
 } else if (argv.d === 'tail' && argv.fromStart) {
     logger.info('replay waits for a browser connection');
+} else if (driver && (argv.d === 'serial' || argv.d === 'sim')) {
+    // Restore the selected heat pump mode before reading the controller after a restart.
+    mongoose.connection.asPromise()
+        .then(() => Event.findOne({ eventType: 'info', status: { $elemMatch: { name: 'valve4 mode' } } })
+            .sort({ timestamp: -1 }).hint('eventType_statusName_timestamp').lean())
+        .then((doc: any) => {
+            const entry = doc?.status.find((item: any) => item.name === 'valve4 mode');
+            if (entry && (entry.value === 0 || entry.value === 1) && !heatPumpModeKnown) {
+                interpreter.heatPumpAuto = entry.value;
+            }
+        })
+        .catch((e: any) => logger.warn(`could not restore the heat pump mode: ${e.message}`))
+        .then(() => driver.listen(argv.f, handleHunk));
 } else if (driver) {
     driver.listen(argv.f, handleHunk);
 }

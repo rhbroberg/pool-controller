@@ -395,8 +395,25 @@ class TextDisplayEvent extends ChecksummedEvent {
     // the heater key switches between "Manual Off" and "Auto Control"; the heater1 status
     // bit only reports whether it is firing
     getHeater1Mode() {
-        const match = this.clearText().match(/Heater1 +(Manual Off|Manual On|Auto Control)/);
+        const plain = Buffer.from(this.frame.subarray(4, this.frame.length - 5).map((c) => c & 0x7f)).toString('latin1');
+        const match = plain.match(/Heater1 +(Manual Off|Manual On|Auto Control)/);
         return match ? match[1] : undefined;
+    }
+
+    // The heat pump's status bit goes off with the circulation pumps; its display keeps the
+    // selected mode. Pool Heat Pump and Spa Heat Pump are separate setpoint screens.
+    getHeatPumpMode() {
+        const plain = Buffer.from(this.frame.subarray(4, this.frame.length - 5).map((c) => c & 0x7f)).toString('latin1');
+        const match = plain.match(/(Heat ?Pump|Heater2) +(Manual Off|Manual On|Auto Control)/i);
+        if (!match || match.index === undefined) {
+            return undefined;
+        }
+        const before = plain.slice(0, match.index);
+        if (/(?:Pool|Spa|Aux\d*) *$/.test(before) || /[A-Za-z0-9]$/.test(before)) {
+            return undefined;
+        }
+        const mode = match[2].toLowerCase();
+        return mode === 'manual off' ? 'Manual Off' : mode === 'manual on' ? 'Manual On' : 'Auto Control';
     }
 
     // what the "Check System" screen says is wrong, such as "Low Salt" or "No Flow-Filter Pump";

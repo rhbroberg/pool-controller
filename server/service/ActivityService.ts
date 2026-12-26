@@ -18,7 +18,8 @@ const fixedLabels = {
     'spa temp': 'Spa',
     ambient: 'Air',
     salt: 'Salt',
-    'heater1 mode': 'Heater mode'
+    'heater1 mode': 'Heater mode',
+    'valve4 mode': 'Heat Pump mode'
 };
 
 /**

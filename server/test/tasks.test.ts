@@ -74,7 +74,8 @@ describe('tasks', () => {
         assert.equal((await put('spaPreheat', { on: false })).status, 200);
         await settle(async () => !(await tasks()).spaPreheat.on, 'the spa preheat to be off');
         await expectSwitch('aux14', false);
-        await expectSwitch('valve4', true, 'the heat pump stays enabled');
+        await eventually(async () => (await reading(api, 'valve4 mode')) === 1, { message: 'the heat pump stays in Auto' });
+        await expectSwitch('valve4', false, 'the heat pump stops with the spa filter');
         await eventually(async () => (await reading(api, 'heater1 mode')) === 1, Object.assign({ message: 'the heater stays in Auto' }, SLOW));
     });
 
@@ -158,7 +159,9 @@ describe('tasks', () => {
 
     it('starts a preheat at once when the time asked for is too soon to make', async () => {
         const tooSoon = new Date(Date.now() + 1000);
-        const body = (await put('spaPreheat', { on: true, readyAt: tooSoon.toISOString() })).body;
+        const response = await put('spaPreheat', { on: true, readyAt: tooSoon.toISOString() });
+        assert.equal(response.status, 200, response.text);
+        const body = response.body;
         assert.equal(body.spaPreheat.scheduled, null);
         await settle(async () => (await tasks()).spaPreheat.on, 'the preheat to start now');
         await put('spaPreheat', { on: false });

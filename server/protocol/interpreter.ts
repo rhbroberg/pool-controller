@@ -21,12 +21,14 @@ export interface InterpreterSeed {
     readings?: Record<string, number>;
     switchesOn?: string[];
     heaterAuto?: number;
+    heatPumpAuto?: number;
 }
 
 // the readings the display shows; the pool, spa and air start unknown rather than absent
 const READINGS = { poolTemp: 'pool temp', spaTemp: 'spa temp', salt: 'salt', ambientTemp: 'ambient' };
 const UNKNOWN = -1;
 const HEATER_MODE = 'heater1 mode';
+const HEAT_PUMP_MODE = 'valve4 mode';
 // stored with the panel's words as the event's message; the panel cycles between the reasons for
 // one fault, so each is stored once until the check system switch goes off
 const CHECK_SYSTEM_REASON = 'check system reason';
@@ -38,6 +40,7 @@ interface TextDisplayLike {
     getSaltPPM(): string | undefined;
     getAmbientTemp(): string | undefined;
     getHeater1Mode(): string | undefined;
+    getHeatPumpMode?(): string | undefined;
     getCheckSystem(): string | undefined;
 }
 
@@ -52,6 +55,7 @@ class FrameInterpreter {
     enabledSwitches!: string[];
     // 1 for auto, 0 for off, undefined until the panel displays the heater line
     heaterAuto: number | undefined;
+    heatPumpAuto: number | undefined;
     reasons!: string[];
 
     constructor() {
@@ -65,6 +69,7 @@ class FrameInterpreter {
         this.statusMask = 0;
         this.enabledSwitches = [];
         this.heaterAuto = undefined;
+        this.heatPumpAuto = undefined;
         this.reasons = [];
     }
 
@@ -81,7 +86,7 @@ class FrameInterpreter {
      * starts from what history last recorded: readings by name, the switches that were on, and
      * the heater's mode
      **/
-    seed({ readings = {}, switchesOn = [], heaterAuto }: InterpreterSeed = {}): void {
+    seed({ readings = {}, switchesOn = [], heaterAuto, heatPumpAuto }: InterpreterSeed = {}): void {
         this.reset();
         Object.entries(readings).forEach(([name, value]) => {
             if (typeof value === 'number') {
@@ -95,6 +100,7 @@ class FrameInterpreter {
             }
         });
         this.heaterAuto = heaterAuto;
+        this.heatPumpAuto = heatPumpAuto;
     }
 
     // a one-degree bounce back to the reading before is the sensor flickering, not a change.
@@ -138,6 +144,14 @@ class FrameInterpreter {
                 if (auto !== this.heaterAuto) {
                     this.heaterAuto = auto;
                     changes.push({ name: HEATER_MODE, value: auto });
+                }
+            }
+            const heatPumpMode = event.getHeatPumpMode?.();
+            if (typeof heatPumpMode !== 'undefined') {
+                const auto = /Off$/.test(heatPumpMode) ? 0 : 1;
+                if (auto !== this.heatPumpAuto) {
+                    this.heatPumpAuto = auto;
+                    changes.push({ name: HEAT_PUMP_MODE, value: auto });
                 }
             }
             this.addIfChanged(changes, event.getPoolTemp(), READINGS.poolTemp);
@@ -184,6 +198,8 @@ class FrameInterpreter {
                 }
             } else if (eventType === 'info' && entry.name === HEATER_MODE) {
                 this.heaterAuto = entry.value;
+            } else if (eventType === 'info' && entry.name === HEAT_PUMP_MODE) {
+                this.heatPumpAuto = entry.value;
             } else if (eventType === 'info') {
                 this.previous[entry.name] = this.present[entry.name];
                 this.present[entry.name] = entry.value;
@@ -200,4 +216,4 @@ class FrameInterpreter {
     }
 }
 
-export { FrameInterpreter, isTextDisplay, HEATER_MODE, CHECK_SYSTEM_REASON };
+export { FrameInterpreter, isTextDisplay, HEATER_MODE, HEAT_PUMP_MODE, CHECK_SYSTEM_REASON };
