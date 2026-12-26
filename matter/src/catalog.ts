@@ -62,7 +62,7 @@ export function catalog(): BridgeCatalog {
                 matter: 'plug',
                 control: { type: 'device', deviceId: 'heater1', stateReading: 'heater1 mode' }
             },
-            { id: 'device-heat-pump', label: 'Heat Pump', matter: 'plug', control: { type: 'device', deviceId: 'valve4' } },
+            { id: 'device-heat-pump', label: 'Heat Pump', matter: 'plug', control: { type: 'device', deviceId: 'valve4', stateReading: 'valve4 mode' } },
             { id: 'device-lights', label: 'Pool Lights', matter: 'light', control: { type: 'device', deviceId: 'lights' } },
             { id: 'device-yard-lights', label: 'Yard Lights', matter: 'light', control: { type: 'device', deviceId: 'aux3' } },
             { id: 'device-blower', label: 'Blower', matter: 'plug', control: { type: 'device', deviceId: 'aux5' } }

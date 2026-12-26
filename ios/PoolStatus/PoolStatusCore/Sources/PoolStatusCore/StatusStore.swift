@@ -180,7 +180,11 @@ public final class StatusStore {
 
     /// The state the controller last reported; a requested change shows only once it's confirmed.
     public func isOn(_ control: EquipmentControl) -> Bool {
-        reading(named: control.stateName)?.isOn ?? false
+        if control.name == .heatPump {
+            // Older servers report the heat pump only through its status bit.
+            return (reading(named: control.stateName) ?? reading(named: control.name))?.isOn ?? false
+        }
+        return reading(named: control.stateName)?.isOn ?? false
     }
 
     /// The state requested for `name` that the controller hasn't confirmed yet.

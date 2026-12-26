@@ -58,8 +58,8 @@ export const GROUPS = [
  * the reading that reports its state when that isn't the status bit of the same name.
  **/
 export const EQUIPMENT = [
-    // valve4 runs the heat pump at this installation
-    { name: 'valve4', icon: 'heatWaves', tint: 'pink', group: 'heating' },
+    // valve4 switches the heat pump between Manual Off and Auto Control
+    { name: 'valve4', icon: 'heatWaves', tint: 'pink', group: 'heating', stateReading: 'valve4 mode', onText: 'Auto', offText: 'Manual Off' },
     // the heater key switches between Manual Off and Auto Control on the panel display
     { name: 'heater1', icon: 'flame', tint: 'orange', group: 'heating', stateReading: 'heater1 mode', onText: 'Auto', offText: 'Manual Off' },
     { name: 'filter', icon: 'fan', tint: 'blue', group: 'circulation' },
@@ -154,21 +154,26 @@ export const tileState = (
     control: EquipmentControl | undefined,
     on: boolean,
     pending: boolean | undefined,
-    heating: HeatingDeviceStatus | null | undefined
+    heating: HeatingDeviceStatus | null | undefined,
+    circulating?: boolean
 ) => {
     if (!control) {
         return { running: false, text: '—', targetSetpoint: null };
     }
-    const running = heating ? on && heating.heating === true : on;
-    const target = on && pending === undefined && heating ? heating.setpoint ?? null : null;
+    const isHeating = heatingDeviceFor(control.name) !== null;
+    const pumpsOff = isHeating && (circulating === undefined ? Boolean(heating && !heating.body) : !circulating);
+    const running = pumpsOff ? false : heating ? on && heating.heating === true : on;
+    const target = on && !pumpsOff && pending === undefined && heating ? heating.setpoint ?? null : null;
     let text;
     if (pending !== undefined) {
         text = pendingText(control, pending);
+    } else if (on && pumpsOff) {
+        // Auto remains selected and starts heating when either pump starts.
+        text = `${stateText(control, true)} · pump off`;
     } else if (!on || !heating) {
         text = stateText(control, on);
     } else if (!heating.body) {
-        // with no pump running, no water reaches the heaters
-        text = `${stateText(control, true)} · pump off`;
+        text = stateText(control, on);
     } else {
         const body = waterBody(heating.body);
         const water = body ? body.title.toLowerCase() : 'water';

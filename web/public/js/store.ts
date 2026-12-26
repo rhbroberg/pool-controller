@@ -278,6 +278,10 @@ export class StatusStore {
 
     /** the state the controller last reported; a requested change shows only once it's confirmed */
     isOn(control: EquipmentControl | undefined) {
+        if (control?.name === 'valve4') {
+            // older servers report the heat pump only through its status bit
+            return isOn(this.reading(control.stateName) || this.reading(control.name));
+        }
         return control ? isOn(this.reading(control.stateName)) : false;
     }
 

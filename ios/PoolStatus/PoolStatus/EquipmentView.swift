@@ -88,6 +88,15 @@ struct EquipmentView: View {
         }
     }
 
+    private var circulation: Bool? {
+        let filter = store.reading(named: .filter)
+        let spaFilter = store.reading(named: .spaFilter)
+        guard filter != nil || spaFilter != nil else {
+            return nil
+        }
+        return (filter?.isOn ?? false) || (spaFilter?.isOn ?? false)
+    }
+
     private func equipmentGrid(_ area: EquipmentControl.Area) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             ForEach(EquipmentControl.controls(in: area)) { control in
@@ -97,6 +106,7 @@ struct EquipmentView: View {
                               pending: store.pendingState(control.name),
                               heating: store.heating(for: control),
                               isLocked: !store.auth.canControl,
+                              circulating: circulation,
                               action: { request(control) },
                               showSetpoints: device != nil && store.heating != nil ? { setpointDevice = device } : nil)
             }
@@ -243,6 +253,7 @@ fileprivate struct EquipmentTile: View {
     let heating: HeatingStatus.Device?
     /// Shows the state but can't be changed by this account.
     let isLocked: Bool
+    var circulating: Bool? = nil
     let action: () -> Void
     /// Opens the setpoints, for the heater and heat pump.
     let showSetpoints: (() -> Void)?
@@ -253,20 +264,30 @@ fileprivate struct EquipmentTile: View {
     @ScaledMetric(relativeTo: .caption2) private var setpointSize: CGFloat = 36
     @ScaledMetric(relativeTo: .caption2) private var setpointTapWidth: CGFloat = 44
 
+    private var pumpsOff: Bool {
+        guard HeatingDevice(controlName: control.name) != nil else {
+            return false
+        }
+        if let circulating {
+            return !circulating
+        }
+        return heating.map { $0.body == nil } ?? false
+    }
+
     private var isRunning: Bool {
-        heating.map { isOn && $0.heating } ?? isOn
+        !pumpsOff && (heating.map { isOn && $0.heating } ?? isOn)
     }
 
     private var stateText: String {
         if let pending {
             return control.pendingText(pending)
         }
-        guard isOn, let heating else {
-            return control.stateText(isOn)
-        }
-        // with no pump running, no water reaches the heaters
-        guard let body = heating.body else {
+        // Auto remains selected and starts heating when either pump starts.
+        if isOn && pumpsOff {
             return String(localized: "\(control.stateText(true)) · pump off")
+        }
+        guard isOn, let heating, let body = heating.body else {
+            return control.stateText(isOn)
         }
         if heating.heating {
             return body == .pool ? String(localized: "Heating pool") : String(localized: "Heating spa")
@@ -282,7 +303,7 @@ fileprivate struct EquipmentTile: View {
 
     /// The setpoint being driven toward, while enabled and water is flowing to the heaters.
     private var targetSetpoint: Int? {
-        isOn && pending == nil ? heating?.setpoint : nil
+        isOn && !pumpsOff && pending == nil ? heating?.setpoint : nil
     }
 
     private var accessibilityState: String {

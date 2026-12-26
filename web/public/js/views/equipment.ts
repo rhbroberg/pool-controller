@@ -3,7 +3,7 @@
 
 import { h, confirmAction } from '../dom.js';
 import { icon } from '../icons.js';
-import { GROUPS, WATER_MODES, controlsIn, heatingDeviceFor, measurement, tileState, waterModeInfo } from '../model.js';
+import { GROUPS, WATER_MODES, controlsIn, heatingDeviceFor, isOn, measurement, tileState, waterModeInfo } from '../model.js';
 import { relative } from '../format.js';
 import { topbar, spinner, renderer } from '../ui.js';
 import { openSetpoints } from './setpoints.js';
@@ -61,7 +61,10 @@ export const mountEquipment = (root: any, app: any) => {
         const on = store.isOn(control);
         const pending = store.pendingState(control.name);
         const heating = store.heatingFor(control);
-        const state = tileState(control, on, pending, heating);
+        const filter = store.reading('filter');
+        const spaFilter = store.reading('aux14');
+        const circulating = filter || spaFilter ? isOn(filter) || isOn(spaFilter) : undefined;
+        const state = tileState(control, on, pending, heating, circulating);
         const device = heatingDeviceFor(control.name);
         const locked = !store.canControl;
         const accessibleState = state.targetSetpoint !== null && heating && heating.body

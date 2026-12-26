@@ -54,7 +54,9 @@ nonisolated extension HeatingDevice {
 
 extension EquipmentControl {
     public static let all = [
-        EquipmentControl(name: .heatPump, systemImage: "heat.waves", tint: .pink, area: .heating),
+        EquipmentControl(name: .heatPump, systemImage: "heat.waves", tint: .pink, area: .heating,
+                         stateReading: .heatPumpMode,
+                         labels: .custom(on: String(localized: "Auto", bundle: .module), off: String(localized: "Manual Off", bundle: .module))),
         // the heater key switches between Manual Off and Auto Control on the panel display
         EquipmentControl(name: .heater, systemImage: "flame", tint: .orange, area: .heating,
                          stateReading: .heaterMode,

@@ -68,7 +68,8 @@ export function onOffForControl(
     case 'spaPreheat':
         return spaPreheatActive(tasks);
     case 'device': {
-        const name = control.stateReading || control.deviceId;
+        const name = control.stateReading && (control.deviceId !== 'valve4' || readings.has(control.stateReading))
+            ? control.stateReading : control.deviceId;
         return isTruthy(readings.get(name));
     }
     default: {

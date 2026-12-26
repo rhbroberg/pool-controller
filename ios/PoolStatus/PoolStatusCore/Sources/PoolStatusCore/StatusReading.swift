@@ -27,6 +27,8 @@ nonisolated extension ReadingName {
     public static let heater = ReadingName("heater1")
     /// Whether the heater is in Auto Control rather than Manual Off.
     public static let heaterMode = ReadingName("heater1 mode")
+    /// Whether the heat pump is in Auto Control rather than Manual Off.
+    public static let heatPumpMode = ReadingName("valve4 mode")
     public static let superchlorinate = ReadingName("superchlorinate")
 
     /// The water flow switches; spillover is on only with spa, and spa only with pool.
