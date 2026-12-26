@@ -922,31 +922,63 @@ fun ThermostatScreen(session: SiteSession, water: WaterBody, nav: NavController)
     val state by store.state.collectAsState()
     val heating = state.heating
     val range = heating?.range ?: 65..104
-    var linked by remember { mutableStateOf(true) }
-    var device by remember { mutableStateOf(HeatingDevice.HEATER1) }
-    var draft by remember { mutableIntStateOf(heating?.setpoint(HeatingDevice.HEATER1, water) ?: 80) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var linked by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(true) }
+    var device by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(HeatingDevice.HEATER1) }
+    var drafts by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(hashMapOf<String, Int>()) }
+    var draftToken by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val reading = state.measurement(water.temperatureName)
+
+    fun deviceValue(d: HeatingDevice): Int? = drafts[d.name] ?: SetpointSaves.value(store, water, d)
+    val draft = if (linked) {
+        HeatingDevice.entries.mapNotNull { deviceValue(it) }.maxOrNull() ?: 80
+    } else {
+        deviceValue(device) ?: 80
+    }
+
+    fun apply(degrees: Int) {
+        if (!store.auth.canControl) return
+        if (drafts.isEmpty()) draftToken = store.auth.credentials?.token
+        val next = HashMap(drafts)
+        val targets = if (linked) HeatingDevice.entries else listOf(device)
+        targets.forEach { next[it.name] = degrees.coerceIn(range) }
+        drafts = next
+    }
+
+    fun commit() {
+        if (drafts.isEmpty()) return
+        val changes = drafts.mapKeys { HeatingDevice.valueOf(it.key) }
+        drafts = hashMapOf()
+        SetpointSaves.submit(store, water, changes, draftToken)
+        draftToken = null
+    }
+
+    val currentCommit by androidx.compose.runtime.rememberUpdatedState(::commit)
+    androidx.compose.runtime.DisposableEffect(nav, store, water) {
+        val entry = nav.currentBackStackEntry
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            if (controller.currentBackStackEntry?.id != entry?.id) currentCommit()
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose {
+            nav.removeOnDestinationChangedListener(listener)
+            var ctx: android.content.Context = context
+            while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+                ctx = ctx.baseContext
+            }
+            val changingConfiguration = (ctx as? android.app.Activity)?.isChangingConfigurations == true
+            if (!changingConfiguration) currentCommit()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             PoolTopBar(
                 title = { Text("${water.title} Thermostat") },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
-                actions = { TextButton(onClick = { nav.navigate("history/${water.name.lowercase()}") }) { Text("History") } }
+                navigationIcon = { IconButton(onClick = { commit(); nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = { TextButton(onClick = { commit(); nav.navigate("history/${water.name.lowercase()}") }) { Text("History") } }
             )
-        },
-        bottomBar = {
-            PrimaryWideButton("Save", onClick = {
-                scope.launch {
-                    if (linked) {
-                        HeatingDevice.entries.forEach { d ->
-                            runCatching { store.setSetpoints(mapOf(water to draft), d) }.onFailure { error = it.message }
-                        }
-                    } else runCatching { store.setSetpoints(mapOf(water to draft), device) }.onFailure { error = it.message }
-                }
-            }, enabled = store.auth.canControl, modifier = Modifier.padding(16.dp))
         }
     ) { padding ->
         Column(
@@ -961,30 +993,30 @@ fun ThermostatScreen(session: SiteSession, water: WaterBody, nav: NavController)
                     range = range,
                     waterLabel = if (reading.isDimmed) "${water.title} ${reading.value}" else "Now ${reading.value}",
                     enabled = store.auth.canControl,
-                    onChange = { draft = it.coerceIn(range) }
+                    onChange = { apply(it) }
                 )
                 Row(
                     Modifier.clip(RoundedCornerShape(20.dp)).background(LocalPoolPalette.current.fill).align(Alignment.CenterHorizontally)
                 ) {
-                    TextButton(onClick = { draft = (draft + 1).coerceIn(range) }, enabled = store.auth.canControl) { Text("+", fontSize = 22.sp) }
+                    TextButton(onClick = { apply(draft + 1) }, enabled = store.auth.canControl) { Text("+", fontSize = 22.sp) }
                     VerticalDivider(Modifier.height(28.dp).align(Alignment.CenterVertically))
-                    TextButton(onClick = { draft = (draft - 1).coerceIn(range) }, enabled = store.auth.canControl) { Text("−", fontSize = 22.sp) }
+                    TextButton(onClick = { apply(draft - 1) }, enabled = store.auth.canControl) { Text("−", fontSize = 22.sp) }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Keep heater and heat pump together", modifier = Modifier.weight(1f))
-                Switch(linked, { linked = it })
+                Switch(linked, { linked = it }, enabled = store.auth.canControl)
             }
             if (!linked) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeatingDevice.entries.forEach { d ->
-                        FilterChip(selected = device == d, onClick = { device = d; draft = heating?.setpoint(d, water) ?: draft }, label = { Text(d.title) })
+                        FilterChip(selected = device == d, onClick = { device = d }, label = { Text(d.title) })
                     }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HeatingDevice.entries.forEach { d ->
-                    val value = if (linked) draft else if (d == device) draft else heating?.setpoint(d, water) ?: 80
+                    val value = if (linked) draft else deviceValue(d) ?: 80
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(poolCardColor()).padding(12.dp)
                     ) {
@@ -993,10 +1025,14 @@ fun ThermostatScreen(session: SiteSession, water: WaterBody, nav: NavController)
                     }
                 }
             }
+            if (store.auth.canControl) {
+                Text("Changes are saved when you leave this page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
             if (heating?.setpointsReachController == false) {
                 Text("These setpoints stay on the server until it can send them to the controller.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            } else if (SetpointSaves.isPending(store, water)) {
+                Text("Writing to the controller’s Settings menu; this can take up to a minute per heat source.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

@@ -3,22 +3,27 @@
 import { h, openDialog } from '../dom.js';
 import { icon } from '../icons.js';
 import { WATER_BODIES, setpointOf } from '../model.js';
-import { formSection, formRow, sheetHeader, spinner } from '../ui.js';
+import { formSection, formRow, sheetHeader } from '../ui.js';
+import { setpointSaves } from '../setpoint-saves.js';
 
 const DEFAULT_RANGE = [65, 104];
 const DEFAULT_SETPOINT = 80;
 
-export const openSetpoints = (app: any, device: any) => {
+export const openSetpoints = (app: any, device: any, onOpen?: (close: () => void) => void) => {
     const { store } = app;
-    const drafts: Record<string, number> = {};
-    WATER_BODIES.forEach((body) => {
-        drafts[body.id] = setpointOf(store.heating, device.id, body.id) ?? DEFAULT_SETPOINT;
-    });
-    let saving = false;
-    let errorMessage: any = null;
+    const saves = setpointSaves(store);
+    let drafts: Record<string, number> = {};
+    let draftToken: string | undefined = store.credentials?.token;
+    let closed = false;
+
+    const valueOf = (body: any): number =>
+        drafts[body.id] ?? saves.pending(device.id, body.id) ?? setpointOf(store.heating, device.id, body.id) ?? DEFAULT_SETPOINT;
 
     const explanation = () => {
         const parts = [`The ${device.title.toLowerCase()} heats the spa while the spa filter runs, and otherwise the pool while the filter runs in Pool or Spillover flow. Once that water reaches its setpoint it stops, and starts again when the water cools below it.`];
+        if (store.canControl) {
+            parts.push('Changes are saved when you close this sheet.');
+        }
         if (store.heating && store.heating.setpointsReachController === false) {
             parts.push('For now the server keeps these setpoints itself; they aren’t read from or sent to the controller yet.');
         } else {
@@ -32,34 +37,31 @@ export const openSetpoints = (app: any, device: any) => {
         return parts.join(' ');
     };
 
-    const hasChanges = () => WATER_BODIES.some((body) => drafts[body.id] !== setpointOf(store.heating, device.id, body.id));
-
     const step = (body: any, delta: number, [low, high]: number[]) => {
-        drafts[body.id] = Math.min(high, Math.max(low, drafts[body.id] + delta));
+        if (!store.canControl) {
+            return;
+        }
+        if (!Object.keys(drafts).length) {
+            draftToken = store.credentials?.token;
+        }
+        drafts[body.id] = Math.min(high, Math.max(low, valueOf(body) + delta));
         sheet.update();
     };
 
-    const save = (close: any) => {
-        saving = true;
-        errorMessage = null;
-        sheet.update();
-        store.setSetpoints({ ...drafts }, device.id)
-            .then(() => close(true))
-            .catch((error: any) => {
-                errorMessage = error.message;
-            })
-            .finally(() => {
-                saving = false;
-                sheet.update();
-            });
+    const commit = (unloading = false) => {
+        const changes = Object.entries(drafts).map(([body, degrees]) => ({ body, device: device.id, degrees }));
+        drafts = {};
+        if (changes.length) {
+            saves.submit(changes, draftToken, unloading);
+        }
     };
 
     const render = (close: any) => {
         const heating = store.heating;
         const range = heating ? [heating.minimum, heating.maximum] : DEFAULT_RANGE;
-        const disabled = !store.canControl || saving;
+        const disabled = !store.canControl;
         const row = (body: any) => {
-            const value = drafts[body.id];
+            const value = valueOf(body);
             return formRow(
                 h('div', { class: 'row-text' },
                     h('span', null, body.title),
@@ -73,19 +75,38 @@ export const openSetpoints = (app: any, device: any) => {
         return [
             sheetHeader({
                 title: `${device.title} Setpoints`,
-                leading: h('button', { class: 'bar-button', type: 'button', onClick: () => close() }, store.canControl ? 'Cancel' : 'Done'),
-                trailing: store.canControl
-                    ? (saving ? spinner() : h('button', { class: 'bar-button strong', type: 'button', disabled: !hasChanges(), onClick: () => save(close) }, 'Save'))
-                    : null
+                leading: null,
+                trailing: h('button', { class: 'bar-button strong', type: 'button', onClick: () => finish() }, 'Done')
             }),
             h('div', { class: 'sheet-content form' },
-                formSection({ footer: explanation() }, ...WATER_BODIES.map(row)),
-                errorMessage ? formSection({}, h('div', { class: 'message-box error-text' }, errorMessage)) : null)
+                formSection({ footer: explanation() }, ...WATER_BODIES.map(row)))
         ];
     };
 
     const sheet = openDialog(render, { className: 'sheet' });
     const unsubscribe = store.subscribe(() => sheet.update());
-    sheet.result.then(unsubscribe);
+    const onPageHide = () => commit(true);
+    const onNavigate = () => finish();
+
+    function cleanup() {
+        closed = true;
+        unsubscribe();
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('hashchange', onNavigate);
+    }
+
+    function finish() {
+        if (closed) {
+            return;
+        }
+        cleanup();
+        sheet.close();
+        commit();
+    }
+
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('hashchange', onNavigate);
+    sheet.result.then(finish);
+    onOpen?.(finish);
     return sheet.result;
 };

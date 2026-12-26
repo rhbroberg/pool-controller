@@ -175,7 +175,7 @@ export const select = ({ label, value, options, onChange, disabled = false }: {
  * keeps a page drawn from its view's state: the returned redraw() patches render() into root,
  * at most once per turn of the event loop
  **/
-export const renderer = (root: any, render: () => any) => {
+export const renderer = (root: any, render: () => any, isActive: () => boolean = () => true) => {
     let queued = false;
     return () => {
         if (queued) {
@@ -184,7 +184,7 @@ export const renderer = (root: any, render: () => any) => {
         queued = true;
         queueMicrotask(() => {
             queued = false;
-            if (root.isConnected) {
+            if (root.isConnected && isActive()) {
                 patch(root, render());
             }
         });

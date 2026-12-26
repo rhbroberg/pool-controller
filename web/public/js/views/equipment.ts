@@ -19,6 +19,7 @@ export const updateFooter = (store: any) => {
 
 export const mountEquipment = (root: any, app: any) => {
     const { store } = app;
+    let closeSetpoints: (() => void) | null = null;
 
     const request = (control: any) => {
         if (!store.canControl) {
@@ -94,7 +95,7 @@ export const mountEquipment = (root: any, app: any) => {
                 type: 'button',
                 title: `${control.title} Setpoints`,
                 'aria-label': `${control.title} Setpoints`,
-                onClick: () => openSetpoints(app, device)
+                onClick: () => openSetpoints(app, device, (close) => { closeSetpoints = close; })
             }, icon('thermometer'), state.targetSetpoint !== null ? h('span', null, `${state.targetSetpoint}°`) : null)
             : null);
     };
@@ -163,5 +164,8 @@ export const mountEquipment = (root: any, app: any) => {
     const redraw = renderer(root, render);
     const unsubscribe = store.subscribe(redraw);
     redraw();
-    return unsubscribe;
+    return () => {
+        closeSetpoints?.();
+        unsubscribe();
+    };
 };

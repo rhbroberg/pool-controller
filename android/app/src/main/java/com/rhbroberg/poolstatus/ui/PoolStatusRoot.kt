@@ -45,6 +45,17 @@ fun PoolStatusRoot(session: SiteSession) {
         }
     }
 
+    SetpointSaves.error.value?.let { message ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { SetpointSaves.error.value = null },
+            title = { Text("Couldn’t save the setpoint") },
+            text = { Text(message) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { SetpointSaves.error.value = null }) { Text("OK") }
+            }
+        )
+    }
+
     when {
         addingSite -> AddSiteScreen(session, onDone = {
             session.setAddingSite(false)

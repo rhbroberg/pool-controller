@@ -66,7 +66,7 @@ class DashboardUiTests {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Pool Thermostat").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Save").assertIsDisplayed()
+        compose.onNodeWithText("Changes are saved when you leave this page.").assertIsDisplayed()
     }
 
     @Test

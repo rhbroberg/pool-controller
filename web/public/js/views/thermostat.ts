@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { waterBody, HEATING_DEVICES, setpointOf, measurement } from '../model.js';
 import * as prefs from '../prefs.js';
 import { topbar, spinner, renderer } from '../ui.js';
+import { setpointSaves } from '../setpoint-saves.js';
 
 const DEFAULT_MIN = 65;
 const DEFAULT_MAX = 104;
@@ -62,11 +63,11 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
     const { store } = app;
     let linked = prefs.read(LINKED_PREF, true) !== false;
     let activeDevice = HEATING_DEVICES[0].id;
-    let draft: number | null = null;
-    let saving = false;
-    let errorMessage: string | null = null;
+    const saves = setpointSaves(store);
+    let drafts: Record<string, number> = {};
+    let draftToken: string | undefined;
+    let mounted = true;
     let drag: { pointerId: number } | null = null;
-    let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
     const range = () => {
         const heating = store.heating;
@@ -78,12 +79,10 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
         return reading && typeof reading.value === 'number' ? Math.round(reading.value) : null;
     };
 
-    const deviceSetpoint = (deviceId: string) => setpointOf(store.heating, deviceId, body.id) ?? DEFAULT_SETPOINT;
+    const deviceSetpoint = (deviceId: string) =>
+        drafts[deviceId] ?? saves.pending(deviceId, body.id) ?? setpointOf(store.heating, deviceId, body.id) ?? DEFAULT_SETPOINT;
 
     const displaySetpoint = () => {
-        if (draft !== null) {
-            return draft;
-        }
         if (linked) {
             return Math.max(...HEATING_DEVICES.map((device) => deviceSetpoint(device.id)));
         }
@@ -93,48 +92,27 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
     const setLinked = (next: boolean) => {
         linked = next;
         prefs.write(LINKED_PREF, linked);
-        draft = null;
         redraw();
     };
 
     const apply = (degrees: number) => {
         const [min, max] = range();
-        draft = clamp(degrees, min, max);
-        redraw();
-        if (saveTimer) {
-            clearTimeout(saveTimer);
+        const value = clamp(degrees, min, max);
+        if (!Object.keys(drafts).length) {
+            draftToken = store.credentials?.token;
         }
-        saveTimer = setTimeout(() => {
-            saveTimer = null;
-            commit();
-        }, drag ? 400 : 0);
+        const targets = linked ? HEATING_DEVICES.map((device) => device.id) : [activeDevice];
+        targets.forEach((deviceId) => {
+            drafts[deviceId] = value;
+        });
+        redraw();
     };
 
-    const commit = async () => {
-        if (draft === null || !store.canControl || saving) {
-            return;
-        }
-        const degrees = draft;
-        const targets = linked ? HEATING_DEVICES.map((device) => device.id) : [activeDevice];
-        const pending = targets.filter((deviceId) => deviceSetpoint(deviceId) !== degrees);
-        if (!pending.length) {
-            draft = null;
-            redraw();
-            return;
-        }
-        saving = true;
-        errorMessage = null;
-        redraw();
-        try {
-            for (const deviceId of pending) {
-                await store.setSetpoints({ [body.id]: degrees }, deviceId);
-            }
-            draft = null;
-        } catch (error: any) {
-            errorMessage = error.message || 'Couldn’t save the setpoint.';
-        } finally {
-            saving = false;
-            redraw();
+    const commit = (unloading = false) => {
+        const changes = Object.entries(drafts).map(([device, degrees]) => ({ body: body.id, device, degrees }));
+        drafts = {};
+        if (changes.length) {
+            saves.submit(changes, draftToken, unloading);
         }
     };
 
@@ -172,11 +150,7 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
             return;
         }
         drag = null;
-        if (saveTimer) {
-            clearTimeout(saveTimer);
-            saveTimer = null;
-        }
-        commit();
+        redraw();
     };
 
     const gauge = () => {
@@ -220,14 +194,14 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
                     class: 'thermostat-step',
                     type: 'button',
                     'aria-label': `Raise the ${body.title.toLowerCase()} setpoint`,
-                    disabled: !store.canControl || saving || setpoint >= max,
+                    disabled: !store.canControl || setpoint >= max,
                     onClick: () => step(1)
                 }, icon('chevronUp')),
                 h('button', {
                     class: 'thermostat-step',
                     type: 'button',
                     'aria-label': `Lower the ${body.title.toLowerCase()} setpoint`,
-                    disabled: !store.canControl || saving || setpoint <= min,
+                    disabled: !store.canControl || setpoint <= min,
                     onClick: () => step(-1)
                 }, icon('chevronDown'))));
     };
@@ -242,7 +216,6 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
                 'aria-pressed': String(activeDevice === device.id),
                 onClick: () => {
                     activeDevice = device.id;
-                    draft = null;
                     redraw();
                 }
             }, device.title)));
@@ -250,16 +223,13 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
 
     const summary = () => h('div', { class: 'thermostat-summary' },
         HEATING_DEVICES.map((device) => {
-            const value = linked
-                ? displaySetpoint()
-                : (device.id === activeDevice && draft !== null ? draft : deviceSetpoint(device.id));
+            const value = linked ? displaySetpoint() : deviceSetpoint(device.id);
             return h('button', {
                 class: ['thermostat-device', !linked && activeDevice === device.id ? 'active' : ''],
                 type: 'button',
                 disabled: linked,
                 onClick: () => {
                     activeDevice = device.id;
-                    draft = null;
                     redraw();
                 }
             },
@@ -269,9 +239,12 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
 
     const note = () => {
         const parts = [] as string[];
+        if (store.canControl) {
+            parts.push('Changes are saved when you leave this page.');
+        }
         if (store.heating && store.heating.setpointsReachController === false) {
             parts.push('The server keeps these setpoints itself for now; they aren’t sent to the controller yet.');
-        } else if (saving) {
+        } else if (saves.isPending(body.id)) {
             parts.push('Writing to the controller’s Settings menu; this can take up to a minute per heat source.');
         }
         if (!store.credentials) {
@@ -306,21 +279,22 @@ export const mountThermostat = (root: any, app: any, waterId: any) => {
                             onChange: (event: any) => setLinked(event.target.checked)
                         }),
                         'Keep heater and heat pump together'),
-                    saving ? spinner() : null),
+                    saves.isPending(body.id) ? spinner() : null),
                 deviceToggle(),
                 summary(),
-                errorMessage ? h('div', { class: 'message-box error-text' }, errorMessage) : null,
                 note()))
     ];
 
-    const redraw = renderer(root, render);
+    const redraw = renderer(root, render, () => mounted);
+    const onPageHide = () => commit(true);
+    window.addEventListener('pagehide', onPageHide);
     const unsubscribe = store.subscribe(redraw);
     redraw();
     return () => {
+        mounted = false;
         unsubscribe();
-        if (saveTimer) {
-            clearTimeout(saveTimer);
-        }
+        window.removeEventListener('pagehide', onPageHide);
+        commit();
     };
 };
 

@@ -9,10 +9,7 @@ struct ThermostatView: View {
     @Environment(StatusStore.self) private var store
     @AppStorage(SettingsKey.thermostatLinkedSetpoints) private var linked = true
     @State private var activeDevice: HeatingDevice = .heater1
-    @State private var draft: Int?
-    @State private var isSaving = false
-    @State private var errorMessage: String?
-    @State private var saveTask: Task<Void, Never>?
+    @State private var drafts = SetpointDrafts()
 
     private var heating: HeatingStatus? { store.heating }
     private var range: ClosedRange<Int> { heating?.range ?? 65...104 }
@@ -25,12 +22,19 @@ struct ThermostatView: View {
         store.reading(named: water.temperatureName).map { Int($0.value.rounded()) }
     }
 
+    private var isSaving: Bool {
+        SetpointSaves.shared.isPending(store: store, water: water)
+    }
+
+    private func value(for device: HeatingDevice) -> Int? {
+        drafts.value(store: store, device: device, water: water)
+    }
+
     private var displaySetpoint: Int {
-        if let draft { return draft }
         if linked {
-            return HeatingDevice.allCases.compactMap { heating?.setpoint($0, for: water) }.max() ?? 80
+            return HeatingDevice.allCases.compactMap { value(for: $0) }.max() ?? 80
         }
-        return heating?.setpoint(activeDevice, for: water) ?? 80
+        return value(for: activeDevice) ?? 80
     }
 
     var body: some View {
@@ -42,12 +46,6 @@ struct ThermostatView: View {
                     devicePicker
                 }
                 summary
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                }
                 if let note {
                     Text(note)
                         .font(.footnote)
@@ -69,7 +67,9 @@ struct ThermostatView: View {
                 }
             }
         }
-        .disabled(isSaving)
+        .onDisappear {
+            drafts.commit()
+        }
     }
 
     private var dial: some View {
@@ -79,7 +79,7 @@ struct ThermostatView: View {
                 current: currentDegrees,
                 range: range,
                 waterLabel: reading.isDimmed ? "\(water.title) \(reading.value)" : "Now \(reading.value)",
-                enabled: store.auth.canControl && !isSaving
+                enabled: store.auth.canControl
             ) { next in
                 apply(next)
             }
@@ -110,7 +110,7 @@ struct ThermostatView: View {
                 .frame(width: 48, height: 40)
         }
         .buttonStyle(.plain)
-        .disabled(!store.auth.canControl || isSaving
+        .disabled(!store.auth.canControl
                   || (delta > 0 && displaySetpoint >= range.upperBound)
                   || (delta < 0 && displaySetpoint <= range.lowerBound))
         .accessibilityLabel(label)
@@ -118,9 +118,6 @@ struct ThermostatView: View {
 
     private var linkToggle: some View {
         Toggle("Keep heater and heat pump together", isOn: $linked)
-            .onChange(of: linked) { _, _ in
-                draft = nil
-            }
             .disabled(!store.auth.canControl)
     }
 
@@ -131,21 +128,15 @@ struct ThermostatView: View {
             }
         }
         .pickerStyle(.segmented)
-        .onChange(of: activeDevice) { _, _ in
-            draft = nil
-        }
     }
 
     private var summary: some View {
         HStack(spacing: 10) {
             ForEach(HeatingDevice.allCases) { device in
-                let value = linked
-                    ? displaySetpoint
-                    : (device == activeDevice ? displaySetpoint : (heating?.setpoint(device, for: water) ?? 80))
+                let value = linked ? displaySetpoint : (value(for: device) ?? 80)
                 Button {
                     guard !linked else { return }
                     activeDevice = device
-                    draft = nil
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.title)
@@ -173,6 +164,9 @@ struct ThermostatView: View {
 
     private var note: String? {
         var parts: [String] = []
+        if store.auth.canControl {
+            parts.append(String(localized: "Changes are saved when you leave this page."))
+        }
         if heating?.setpointsReachController == false {
             parts.append(String(localized: "The server keeps these setpoints itself for now; they aren’t sent to the controller yet."))
         } else if isSaving {
@@ -186,36 +180,11 @@ struct ThermostatView: View {
 
     private func apply(_ degrees: Int) {
         guard store.auth.canControl else { return }
-        draft = min(max(degrees, range.lowerBound), range.upperBound)
-        saveTask?.cancel()
-        saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
-            await commit()
-        }
-    }
-
-    private func commit() async {
-        guard let degrees = draft, store.auth.canControl, !isSaving else { return }
+        let next = min(max(degrees, range.lowerBound), range.upperBound)
         let targets = linked ? HeatingDevice.allCases : [activeDevice]
-        let pending = targets.filter { heating?.setpoint($0, for: water) != degrees }
-        guard !pending.isEmpty else {
-            draft = nil
-            return
+        for device in targets {
+            drafts.set(next, device: device, water: water, store: store)
         }
-        isSaving = true
-        errorMessage = nil
-        do {
-            for device in pending {
-                try await store.setSetpoints([water: degrees], device: device)
-            }
-            draft = nil
-        } catch {
-            if !error.isCancellation {
-                errorMessage = error.localizedDescription
-            }
-        }
-        isSaving = false
     }
 }
 

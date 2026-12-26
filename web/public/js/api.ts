@@ -97,7 +97,7 @@ export class Client {
         return url;
     }
 
-    async send<T = any>(method: string, path: string, { token, body, query, timeout = DEFAULT_TIMEOUT_MS, signal }: { token?: string | null; body?: unknown; query?: Record<string, string | number | boolean | undefined | null>; timeout?: number; signal?: AbortSignal } = {}): Promise<T> {
+    async send<T = any>(method: string, path: string, { token, body, query, timeout = DEFAULT_TIMEOUT_MS, signal, keepalive }: { token?: string | null; body?: unknown; query?: Record<string, string | number | boolean | undefined | null>; timeout?: number; signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
         const headers: Record<string, string> = {
             Accept: 'application/json',
             // the server's validator rejects any request without a JSON content type, body or not
@@ -117,7 +117,8 @@ export class Client {
                 headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
                 signal: anySignal(signals),
-                cache: 'no-store'
+                cache: 'no-store',
+                ...(keepalive ? { keepalive: true } : {})
             });
         } catch (error: unknown) {
             if (signal && signal.aborted) {
@@ -197,9 +198,9 @@ export class Client {
         return this.send('PUT', `water/mode/${mode}`, { token });
     }
 
-    setSetpoint(degrees: number, device: string, body: string, token: string) {
+    setSetpoint(degrees: number, device: string, body: string, token: string, keepalive = false) {
         // Settings-menu navigation on a live panel often needs a minute; the default 10s is too short
-        return this.send('PUT', `heating/setpoints/${body}/${device}/${degrees}`, { token, timeout: 150000 });
+        return this.send('PUT', `heating/setpoints/${body}/${device}/${degrees}`, { token, timeout: 150000, keepalive });
     }
 
     // MARK: panel
