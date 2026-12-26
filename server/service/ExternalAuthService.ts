@@ -29,7 +29,7 @@ var logger = log4js.getLogger();
 type Timed<T> = T & { expires: number };
 type TimedMap<T> = Map<string, Timed<T>>;
 
-type AuthClient = 'ios' | 'web';
+type AuthClient = 'ios' | 'android' | 'web';
 type AuthFlow = {
     provider: string;
     client: AuthClient;
@@ -246,7 +246,7 @@ var destination = (flow: Pick<AuthFlow, 'client' | 'origin'>, query: Record<stri
         }
     });
     const search = params.toString();
-    return flow.client === 'ios' ? `${IOS_CALLBACK}?${search}` : `${flow.origin}/#/signin/complete?${search}`;
+    return flow.client === 'ios' || flow.client === 'android' ? `${IOS_CALLBACK}?${search}` : `${flow.origin}/#/signin/complete?${search}`;
 };
 
 /**
@@ -254,7 +254,7 @@ var destination = (flow: Pick<AuthFlow, 'client' | 'origin'>, query: Record<stri
  * linkIdentity when an account is adding the service
  **/
 export async function start(req: AuthedRequest, providerId: string, { client, link }: { client?: string; link?: string } = {}) {
-    const flow: AuthFlow = { provider: providerId, client: client === 'ios' ? 'ios' : 'web', origin: publicOrigin(req) };
+    const flow: AuthFlow = { provider: providerId, client: client === 'ios' || client === 'android' ? client : 'web', origin: publicOrigin(req) };
     try {
         const provider = await enabledProvider(providerId);
         if (link) {
@@ -496,7 +496,7 @@ export async function linkStart(req: AuthedRequest, user: any, providerId: strin
     const provider = await enabledProvider(providerId);
     const code = randomToken();
     put(links, code, { userId: user._id.toString(), provider: provider._id }, LINK_MS);
-    const query = new URLSearchParams({ link: code, client: client === 'ios' ? 'ios' : 'web' });
+    const query = new URLSearchParams({ link: code, client: client === 'ios' || client === 'android' ? client : 'web' });
     return { url: `${publicOrigin(req)}${API_BASE}/auth/${provider._id}/start?${query}` };
 };
 

@@ -1496,7 +1496,7 @@ paths:
       description: "open in a browser (or ASWebAuthenticationSession) to sign in with a
         service. It redirects to the service, which comes back to the callback, which
         redirects to the page's #/signin/complete, or poolstatus://signin for the iOS
-        app, with ticket (trade it at /users/login/external), status (pending,
+        and Android apps, with ticket (trade it at /users/login/external), status (pending,
         denied, refused, cancelled or linked) or error."
       operationId: startSignIn
       parameters:
@@ -1513,6 +1513,7 @@ paths:
             enum:
               - web
               - ios
+              - android
         - name: link
           in: query
           required: false
@@ -1614,6 +1615,7 @@ paths:
                   enum:
                     - web
                     - ios
+                    - android
       responses:
         "200":
           description: where to send the browser

@@ -340,6 +340,14 @@ describe('external sign-in', () => {
         });
     });
 
+    describe('the Android app', () => {
+        it('is sent back to its own address with the ticket', async () => {
+            const { location, params } = await signIn(alice, { client: 'android' });
+            assert.match(location, /^poolstatus:\/\/signin\?ticket=/);
+            assert.equal((await exchange(params.ticket)).body.email, 'alice@example.com');
+        });
+    });
+
     describe('turning a service off', () => {
         it('stops its sign-ins and hides it from the sign-in page', async () => {
             assert.equal((await api('PUT', '/system/sign-in/providers/test', { token: adminToken, body: { enabled: false } })).status, 200);

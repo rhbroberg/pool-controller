@@ -10,3 +10,9 @@ web/public/js/**/*.js.map
 !web/public/js/libs/**/*.js
 server/dist/
 matter/data/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
