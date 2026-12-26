@@ -279,6 +279,21 @@ struct HistoryTests {
         #expect(names == ["spa temp", "ambient", "aux14", "heating:spa:heater1", "heating:spa:valve4"])
     }
 
+    @Test("loads chosen dates within the server's point limit", arguments: ["pool", "spa"])
+    func chosenDatesWithinServerLimit(water: String) async {
+        let body = readings()
+        let server = StubServer { _, _, received in
+            if let points = received["maxPoints"].flatMap(Int.init), points > 2000 {
+                return .status(400)
+            }
+            return .ok(body)
+        }
+        let model = TemperatureHistoryModel(water: water == "pool" ? .pool : .spa)
+        await model.ensureLoaded(at(0)...at(6), level: level, client: server.client)
+        #expect(model.errorMessage == nil)
+        #expect(model.earliest == at(0))
+    }
+
     @Test("draws buckets with their range, and heating by how much of each bucket it ran")
     func bucketed() async {
         let body = buckets()

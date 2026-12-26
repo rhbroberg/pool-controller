@@ -55,6 +55,26 @@ describe('temperature history loading', () => {
         assert.deepEqual([...request.names].sort(), ['ambient', 'aux14', 'heating:spa:heater1', 'heating:spa:valve4', 'spa temp']);
     });
 
+    it('loads the days chosen in the date picker within the server’s point limit', async () => {
+        const day = 24 * 3600 * 1000;
+        const from = Date.UTC(2026, 10, 26, 5);
+        const to = Date.UTC(2026, 11, 27, 5);
+        for (const water of ['pool', 'spa']) {
+            const client = {
+                fetchHistory: async (_names: any, start: any, end: any, options: any) => {
+                    if (options.maxPoints > 2000) {
+                        throw new Error('400: maxPoints must be <= 2000');
+                    }
+                    return { from: start, to: end, earliest: 0, series: [series(`${water} temp`, [[from + day, 80]])] };
+                }
+            };
+            const history = new TemperatureHistory(water, client);
+            await history.ensureLoaded(from, to, 1800);
+            assert.equal(history.errorMessage, null);
+            assert.equal(history.samples(`${water} temp`, 1800).length, 1);
+        }
+    });
+
     it('keeps each resolution apart, so another resolution fetches again', async () => {
         const client = fakeClient([]);
         const history = new TemperatureHistory('pool', client);

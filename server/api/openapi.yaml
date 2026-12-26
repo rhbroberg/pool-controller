@@ -203,12 +203,13 @@ paths:
           description: most points per series, normally the graph's width in pixels. A
             series with no more readings than this gets every reading as recorded;
             otherwise one point per bucket of time, with buckets just long enough to
-            keep within it (default 2000)
+            keep within it (default 2000). The server returns at most 2000 points per
+            series; older apps may still ask for up to 5000 and get 2000
           required: false
           schema:
             type: integer
             minimum: 10
-            maximum: 2000
+            maximum: 5000
         - name: resolution
           in: query
           allowReserved: true

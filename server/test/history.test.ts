@@ -289,6 +289,36 @@ describe('long history', () => {
             assert.ok(shared.every((p: any) => byTime.get(p.t) === p.v));
         });
 
+        it('returns history for dates chosen by the web page and the iOS app', async () => {
+            const fs = require('fs');
+            const path = require('path');
+            const root = path.join(__dirname, '..', '..');
+            const web = fs.readFileSync(path.join(root, 'web/public/js/history.ts'), 'utf8');
+            const ios = fs.readFileSync(path.join(root, 'ios/PoolStatus/PoolStatusCore/Sources/PoolStatusCore/HistoryModel.swift'), 'utf8');
+            const clients = {
+                web: Number(web.match(/export const MAX_POINTS = (\d+)/)?.[1]),
+                ios: Number(ios.match(/public static let maxPoints = (\d+)/)?.[1]),
+                // apps already installed still ask for the previous maximum
+                'previous app': 5000
+            };
+            const from = new Date(now - 30 * DAY_MS).toISOString();
+            const to = new Date(now).toISOString();
+            for (const [client, maxPoints] of Object.entries(clients)) {
+                assert.ok(Number.isInteger(maxPoints) && maxPoints > 0, `${client} point count`);
+                const query = new URLSearchParams({
+                    names: 'pool temp,ambient,filter,heating:pool:heater1,heating:pool:valve4',
+                    from, to, maxPoints: String(maxPoints), resolution: '1800'
+                });
+                const response = await api('GET', `/history?${query}`);
+                assert.equal(response.status, 200, `${client}: ${response.text}`);
+                const pool = series(response.body, 'pool temp');
+                assert.ok(pool.points.length > 0, `${client} got pool readings`);
+                for (const each of response.body.series) {
+                    assert.ok(each.points.length <= 2000, `${client}: ${each.name} has ${each.points.length} points`);
+                }
+            }
+        });
+
         it('caps the points a request can ask for', async () => {
             const response = await api('GET', `/history?names=pool%20temp&maxPoints=100000`);
             assert.equal(response.status, 400);

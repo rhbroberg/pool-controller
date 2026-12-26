@@ -98,7 +98,7 @@ public nonisolated enum HistoryResolution {
     /// In seconds, as the server has them.
     public static let ladder = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000]
     /// The most points the server sends for one series.
-    public static let maxPoints = 5000
+    public static let maxPoints = 2000
 
     /// About one point per pixel across a graph showing `visibleLength`.
     public static func level(visibleLength: TimeInterval, pixels: Double) -> Int {

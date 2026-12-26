@@ -23,7 +23,7 @@ const PUMP_NAMES: Record<string, string> = { pool: 'filter', spa: 'aux14' };
 /** the server's bucket lengths, in seconds */
 export const RESOLUTIONS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000];
 /** the most points the server sends for one series */
-export const MAX_POINTS = 5000;
+export const MAX_POINTS = 2000;
 
 /** about one point per pixel across a graph showing lengthMs */
 export const levelFor = (lengthMs: any, pixels: any) => {
