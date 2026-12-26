@@ -8,5 +8,5 @@
 }
 
 localhost:{$POOL_HTTPS_PORT} {
-	reverse_proxy web:80
+	reverse_proxy web:8080
 }

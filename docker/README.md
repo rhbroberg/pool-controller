@@ -20,7 +20,7 @@ The web and pool images are [distroless](https://github.com/GoogleContainerTools
 Node and the app, with no shell or package manager, so `docker compose exec pool sh` doesn't work.
 Node does, though it isn't on the `PATH`:
 `docker compose exec pool /nodejs/bin/node -e 'console.log(process.version)'`. For a shell, put
-the base image's `:debug` tag, which adds busybox, on the Dockerfile's last `FROM` and rebuild.
+the matching `nodejs22-debian13:debug-nonroot` image on the Dockerfile's last `FROM` and rebuild.
 
 Anyone in the host `docker` group can `docker inspect` running containers and read every secret
 passed as an environment variable (`POOL_JWT_SECRET`, `POOL_HE_DDNS_KEY`, Mongo password, …).

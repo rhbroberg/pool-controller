@@ -9,23 +9,27 @@ COPY tsconfig.json server.ts ./
 COPY public ./public
 RUN npm run build
 
-FROM gcr.io/distroless/nodejs22-debian13
+# distroless publishes no patch version; pin the nonroot image by digest so the tag cannot move
+FROM gcr.io/distroless/nodejs22-debian13@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 
 ENV NODE_ENV=production
-ENV PORT=80
+# nonroot cannot bind port 80; Caddy still publishes 80/443 to the outside
+ENV PORT=8080
 # the pool server, as docker-compose names it
 ENV POOL_API_URL=http://pool:3000
 WORKDIR /opt/pool-web
 
-COPY --from=builder /opt/pool-web/server.js ./
-COPY --from=builder /opt/pool-web/public ./public
-COPY package.json ./
+COPY --from=builder --chown=65532:65532 /opt/pool-web/server.js ./
+COPY --from=builder --chown=65532:65532 /opt/pool-web/public ./public
+COPY --chown=65532:65532 package.json ./
 
 # the image has no .git, so the commit it was built from comes in from the build
 ARG POOL_GIT_COMMIT=unknown
 ENV POOL_GIT_COMMIT=$POOL_GIT_COMMIT
 
-EXPOSE 80
+USER 65532
+
+EXPOSE 8080
 
 # the image's entrypoint is node
 CMD [ "server.js" ]

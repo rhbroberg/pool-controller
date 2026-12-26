@@ -50,7 +50,7 @@ services:
     depends_on:
       - pool
     expose:
-      - "80"
+      - "8080"
     networks:
       frontend:
       backend:
@@ -96,6 +96,9 @@ services:
       - "3000"
     devices:
       - "${POOL_SERIAL_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0"
+    # the image runs as nonroot; USB-RS485 adapters are typically root:dialout (GID 20)
+    group_add:
+      - "20"
     # the Pi's time zone, so history days start at the pool's midnight; without these the
     # container runs on UTC until an admin sets a zone in Server Maintenance
     volumes:

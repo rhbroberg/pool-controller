@@ -6,17 +6,32 @@ WORKDIR /opt/pool-controller
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM gcr.io/distroless/nodejs22-debian13
+# distroless publishes no patch version; pin the nonroot image by digest so the tag cannot move
+FROM gcr.io/distroless/nodejs22-debian13@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 
 ENV NODE_ENV=docker-test
 WORKDIR /opt/pool-controller
 
-COPY --from=builder /opt/pool-controller/node_modules ./node_modules
-COPY . /opt/pool-controller
+COPY --from=builder --chown=65532:65532 /opt/pool-controller/node_modules ./node_modules
+COPY --chown=65532:65532 package.json tsconfig.json index.ts mongoose.ts server.ts ./
+COPY --chown=65532:65532 api ./api
+COPY --chown=65532:65532 config ./config
+COPY --chown=65532:65532 controllers ./controllers
+COPY --chown=65532:65532 drivers ./drivers
+COPY --chown=65532:65532 heating ./heating
+COPY --chown=65532:65532 jobs ./jobs
+COPY --chown=65532:65532 models ./models
+COPY --chown=65532:65532 protocol ./protocol
+COPY --chown=65532:65532 public ./public
+COPY --chown=65532:65532 service ./service
+COPY --chown=65532:65532 types ./types
+COPY --chown=65532:65532 utils ./utils
 
 # the image has no .git, so the commit it was built from comes in from the build
 ARG POOL_GIT_COMMIT=unknown
 ENV POOL_GIT_COMMIT=$POOL_GIT_COMMIT
+
+USER 65532
 
 EXPOSE 3000
 
