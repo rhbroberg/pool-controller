@@ -30,6 +30,10 @@ describe('MCP resources and prompts', () => {
         const listed = await client.listResources();
         assert.deepEqual(listed.resources.map((resource) => resource.uri).sort(), [...RESOURCE_URIS].sort());
         for (const uri of RESOURCE_URIS) {
+            if (uri.startsWith('pool://maintenance/')) {
+                await assert.rejects(client.readResource({ uri }), /only an administrator/);
+                continue;
+            }
             const read = await client.readResource({ uri });
             const first = read.contents[0] as { uri: string; text: string };
             assert.equal(first.uri, uri);

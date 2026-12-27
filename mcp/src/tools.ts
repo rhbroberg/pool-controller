@@ -140,6 +140,73 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
         annotations: readOnly
     }, async () => runTool(() => client.get('/events/users')));
 
+    const maintenanceAdmin = async () => {
+        const account = await client.get('/users/me');
+        if (!account || typeof account !== 'object' || Array.isArray(account) || account.role !== 'admin') {
+            throw new Error('only an administrator can view or manage server logs');
+        }
+    };
+    const logLevels = z.array(z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']));
+
+    server.registerTool('get_server_logs', {
+        title: 'Get server logs',
+        description: 'Maintenance: a batch of server logs, newest first. Requires an administrator account. Pass next as before to read older entries.',
+        inputSchema: z.object({
+            limit: z.number().int().min(1).max(200).optional().describe('number of entries; default 50'),
+            before: z.string().optional().describe('next cursor from the previous batch, for older entries'),
+            search: z.string().max(500).optional().describe('literal text to find, ignoring case'),
+            levels: logLevels.optional().describe('log levels to include; all levels when omitted')
+        }),
+        annotations: readOnly
+    }, async ({ limit, before, search, levels }) => runTool(async () => {
+        await maintenanceAdmin();
+        return client.get('/maintenance/logs', {
+            limit: limit ?? 50, before, search, levels: levels?.length ? levels : undefined
+        });
+    }));
+
+    server.registerTool('follow_server_logs', {
+        title: 'Follow server logs',
+        description: 'Maintenance: new server log entries after a cursor, like tail -f. Requires an administrator account. Start with the follow cursor from get_server_logs, then pass each response’s follow cursor to the next call. If hasMore is true, call again immediately. If reset is true, start over with get_server_logs.',
+        inputSchema: z.object({
+            after: z.string().min(1).describe('follow cursor from a previous log response'),
+            limit: z.number().int().min(1).max(200).optional().describe('number of entries; default 50'),
+            search: z.string().max(500).optional().describe('literal text to find, ignoring case'),
+            levels: logLevels.optional().describe('log levels to include; all levels when omitted'),
+            waitSeconds: z.number().int().min(0).max(30).optional().describe('seconds to wait for new matching entries; default 0')
+        }),
+        annotations: readOnly
+    }, async ({ after, limit, search, levels, waitSeconds }) => runTool(async () => {
+        const deadline = Date.now() + (waitSeconds ?? 0) * 1000;
+        let cursor = after;
+        for (;;) {
+            await maintenanceAdmin();
+            const page = await client.get('/maintenance/logs', {
+                limit: limit ?? 50, after: cursor, search, levels: levels?.length ? levels : undefined
+            });
+            if (!page || typeof page !== 'object' || Array.isArray(page)) {
+                return page;
+            }
+            const entries = Array.isArray(page.entries) ? page.entries : [];
+            if (entries.length > 0 || page.reset || page.hasMore || Date.now() >= deadline) {
+                return page;
+            }
+            if (typeof page.follow === 'string') {
+                cursor = page.follow;
+            }
+            await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
+        }
+    }));
+
+    server.registerTool('get_server_log_rotation', {
+        title: 'Get server log rotation',
+        description: 'Maintenance: the size at which server logs rotate and how many log files are kept. Requires an administrator account.',
+        annotations: readOnly
+    }, async () => runTool(async () => {
+        await maintenanceAdmin();
+        return client.get('/maintenance/logs/rotation');
+    }));
+
     server.registerTool('get_panel_display', {
         title: 'Get panel display',
         description: 'The most recent text shown on the AquaLogic panel.',
@@ -299,6 +366,35 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
             return errorResult('confirm must be true to change the chlorinator');
         }
         return runTool(() => client.put(`/chlorinator/setpoint/${percent}`));
+    });
+
+    server.registerTool('set_server_log_rotation', {
+        title: 'Set server log rotation',
+        description: 'Maintenance: change when server logs rotate and how many log files are kept. Reducing retention deletes older logs. Requires an administrator account and confirm: true.',
+        inputSchema: z.object({
+            maxSizeMB: z.number().int().min(1).max(100).optional().describe('rotate the current log at this size in megabytes'),
+            maxFiles: z.number().int().min(1).max(20).optional().describe('number of log files to keep, including the current one'),
+            confirm: z.literal(true).describe('must be true; confirms changing log rotation')
+        }),
+        annotations: writeHint
+    }, async ({ maxSizeMB, maxFiles, confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to change log rotation');
+        }
+        return runTool(async () => {
+            await maintenanceAdmin();
+            const body: Record<string, number> = {};
+            if (maxSizeMB !== undefined) {
+                body.maxSizeMB = maxSizeMB;
+            }
+            if (maxFiles !== undefined) {
+                body.maxFiles = maxFiles;
+            }
+            if (Object.keys(body).length === 0) {
+                throw new Error('give maxSizeMB or maxFiles to change');
+            }
+            return client.put('/maintenance/logs/rotation', body);
+        });
     });
 
     server.registerTool('press_panel_key', {
