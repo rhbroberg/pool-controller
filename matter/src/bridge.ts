@@ -9,6 +9,7 @@ import { TemperatureSensorDevice } from '@matter/main/devices/temperature-sensor
 import { DimmablePlugInUnitDevice } from '@matter/main/devices/dimmable-plug-in-unit';
 import { AggregatorEndpoint } from '@matter/main/endpoints/aggregator';
 import { CHLORINATOR_ENDPOINT, matterToPercent, percentToMatter } from './chlorinator.js';
+import { serverLogsBehavior, type MatterServerLogs } from './server-logs.js';
 
 import type { BridgeConfig } from './config.js';
 import type { BridgeSnapshot, PoolBridgeSync } from './sync.js';
@@ -52,7 +53,7 @@ const asTemp = (endpoint: Endpoint): BridgedTemp => endpoint as unknown as Bridg
  * brings up the Matter bridge and wires OnOff changes (from controllers only) into sync.
  * Local/offline attribute writes used while mirroring pool state are ignored.
  */
-export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync): Promise<RunningBridge> {
+export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync, serverLogs?: MatterServerLogs): Promise<RunningBridge> {
     const environment = Environment.default;
     environment.vars.set('storage.path', config.storagePath);
     if (config.mdnsNetworkInterface) {
@@ -90,7 +91,9 @@ export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync): P
         }
     });
 
-    const aggregator = new Endpoint(AggregatorEndpoint, { id: 'aggregator' });
+    const aggregator: Endpoint = serverLogs && config.serverLogs
+        ? new (Endpoint as any)(AggregatorEndpoint.with(serverLogsBehavior(serverLogs) as any), { id: 'aggregator' })
+        : new Endpoint(AggregatorEndpoint, { id: 'aggregator' });
     await server.add(aggregator);
 
     const onOffEndpoints = new Map<string, BridgedOnOff>();

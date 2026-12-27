@@ -24,6 +24,8 @@ export type BridgeConfig = {
      * otherwise Apple Home often shows No Response after commissioning.
      */
     mdnsNetworkInterface: string | null;
+    /** expose administrator-only server log maintenance to Matter administrators */
+    serverLogs?: boolean;
 };
 
 const numberEnv = (env: NodeJS.ProcessEnv, name: string, fallback: number) => {
@@ -83,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
         mdnsNetworkInterface:
             env.POOL_MATTER_MDNS_INTERFACE?.trim()
             || env.MATTER_MDNS_NETWORKINTERFACE?.trim()
-            || null
+            || null,
+        serverLogs: env.POOL_MATTER_SERVER_LOGS === '1'
     };
 }
