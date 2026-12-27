@@ -106,6 +106,37 @@ export class PoolClient {
         return result.body;
     }
 
+    /** forgets a session invalidated by restoring the database, when this client can sign in again */
+    forgetRestoredSession(): void {
+        if (this.email && this.password) {
+            this.token = null;
+        }
+    }
+
+    async transferBackup(method: 'GET' | 'POST', route: string, data?: Uint8Array): Promise<Buffer> {
+        const headers: Record<string, string> = { 'x-auth': await this.ensureAuth() };
+        if (data) {
+            headers['Content-Type'] = 'application/octet-stream';
+        }
+        const response = await this.fetchImpl(`${this.apiUrl}${this.apiBase}${route}`, {
+            method,
+            headers,
+            body: data ? new Uint8Array(data) : undefined
+        });
+        const result = Buffer.from(await response.arrayBuffer());
+        if (!response.ok) {
+            const text = result.toString('utf8');
+            let body: Json = text || null;
+            try {
+                body = JSON.parse(text) as Json;
+            } catch {
+                // keep the response text
+            }
+            throw new PoolApiError(method, route, response.status, body, text);
+        }
+        return result;
+    }
+
     async request(
         method: string,
         route: string,

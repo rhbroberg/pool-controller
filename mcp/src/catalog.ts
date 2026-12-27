@@ -19,6 +19,8 @@ export const READ_TOOLS = [
     'get_server_logs',
     'follow_server_logs',
     'get_server_log_rotation',
+    'get_database_backups',
+    'download_database_backup',
     'get_panel_display',
     'get_system_info',
     'get_temperature_summary',
@@ -39,6 +41,9 @@ export const WRITE_TOOLS = [
     'set_setpoint',
     'set_chlorinator',
     'set_server_log_rotation',
+    'create_database_backup',
+    'set_database_backup_settings',
+    'restore_database_backup',
     'press_panel_key',
     'set_filtration',
     'set_heater',
@@ -55,7 +60,8 @@ export const RESOURCE_URIS = [
     'pool://panel',
     'pool://system',
     'pool://maintenance/logs',
-    'pool://maintenance/logs/rotation'
+    'pool://maintenance/logs/rotation',
+    'pool://maintenance/backups'
 ] as const;
 
 export const PROMPT_NAMES = [

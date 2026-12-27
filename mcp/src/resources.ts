@@ -8,6 +8,12 @@ const jsonResource = async (client: PoolClient, uri: URL, route: string, ok: num
             throw new Error('only an administrator can view or manage server logs');
         }
     }
+    if (route.startsWith('/maintenance/backups')) {
+        const account = await client.get('/users/me');
+        if (!account || typeof account !== 'object' || Array.isArray(account) || account.role !== 'admin') {
+            throw new Error('only an administrator can manage database backups');
+        }
+    }
     const value = await client.get(route, undefined, ok);
     return {
         contents: [{
@@ -29,6 +35,7 @@ export function registerResources(server: McpServer, client: PoolClient): void {
         { name: 'panel', uri: 'pool://panel', title: 'Panel display', route: '/panel/display', ok: [200, 404] },
         { name: 'system', uri: 'pool://system', title: 'System info', route: '/system/info' },
         { name: 'server-logs', uri: 'pool://maintenance/logs', title: 'Maintenance: latest server logs (administrator)', route: '/maintenance/logs' },
+        { name: 'database-backups', uri: 'pool://maintenance/backups', title: 'Maintenance: database backups (administrator)', route: '/maintenance/backups' },
         { name: 'server-log-rotation', uri: 'pool://maintenance/logs/rotation', title: 'Maintenance: server log rotation (administrator)', route: '/maintenance/logs/rotation' }
     ];
 

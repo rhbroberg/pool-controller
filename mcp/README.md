@@ -86,3 +86,13 @@ Administrators can use `get_server_logs` to read filtered batches and go backwar
 `set_server_log_rotation` to manage rotation. Changing rotation requires control to be enabled
 and confirmation. The resources `pool://maintenance/logs` and `pool://maintenance/logs/rotation`
 also require an administrator.
+
+## Database backups
+
+Administrators can use `get_database_backups` to list backups and read the schedule, and
+`download_database_backup` to download a backup as base64 (up to 4 MB).
+`pool://maintenance/backups` provides the same list as a resource. With control enabled,
+`create_database_backup`, `set_database_backup_settings` and `restore_database_backup` change
+the server and require `confirm: true`. Restoring takes either the `id` of a backup on the server
+or `contentBase64` containing a backup file of up to 4 MB. Use the REST API or a maintenance screen
+for larger files.
