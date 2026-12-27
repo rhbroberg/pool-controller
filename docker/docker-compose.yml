@@ -87,6 +87,7 @@ services:
       - POOL_PUBLIC_URL=${POOL_PUBLIC_URL:-}
       # override when mongo uses a password (see docker-compose.mongo-auth.yml)
       - MONGODB_URI=${POOL_MONGODB_URI:-mongodb://mongo:27017/Pool}
+      - POOL_BACKUP_DIR=/var/backups/pool-controller
       # Node inspector for attaching a debugger, on the inspect network only (see below)
       - NODE_OPTIONS=--inspect=198.18.250.2:9229
     depends_on:
@@ -102,6 +103,8 @@ services:
     # the Pi's time zone, so history days start at the pool's midnight; without these the
     # container runs on UTC until an admin sets a zone in Server Maintenance
     volumes:
+      # database backups survive replacing the pool container
+      - pool_backups:/var/backups/pool-controller
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
     networks:
@@ -167,5 +170,6 @@ networks:
         - subnet: 198.18.250.0/24
 
 volumes:
+  pool_backups:
   caddy_data:
   caddy_config:

@@ -76,6 +76,10 @@ export function factoryReset(req: AuthedRequest, res: Response) {
       utils.writeJson(res, response);
     })
     .catch(function (response: unknown) {
+      if (response instanceof ApiError) {
+        utils.writeJson(res, response.body, response.code);
+        return;
+      }
       utils.writeJson(res, response);
     });
 };

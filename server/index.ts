@@ -79,12 +79,27 @@ var sendError = (err: any, req: Request, res: Response, next: NextFunction) => {
     }
     let message = err.message;
     if (code === 415) {
-        message = 'send the request body as application/json';
+        message = req.originalUrl.split('?')[0].endsWith('/maintenance/backups/upload')
+            ? 'send the backup file as application/octet-stream'
+            : 'send the request body as application/json';
     } else if (code >= 500) {
         message = 'the server could not complete the request';
     }
     writeJson(res, { code, message }, code);
 };
+
+let activeRequests = 0;
+
+/** waits for requests already under way before the database is replaced */
+async function waitForRequests(timeoutMs = 10000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (activeRequests > 0) {
+        if (Date.now() >= deadline) {
+            throw new ApiError(409, 'other requests are still running; try restoring the database again');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+}
 
 var initializeServer = (cb: (app: any, server: any) => void) => {
     const app = express();
@@ -99,6 +114,44 @@ var initializeServer = (cb: (app: any, server: any) => void) => {
         app.get('/api-docs', (req: any, res: any) => res.json(apiDoc));
         app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiDoc));
     }
+
+    // while the database is being replaced, other requests wait until the restore finishes
+    app.use(async (req: AuthedRequest, res: Response, next: NextFunction) => {
+        const backups = require('./service/DatabaseBackupService');
+        const upload = req.method === 'POST' && /^\/rhbroberg\/pool-api\/1\.0\.0\/maintenance\/backups\/upload\/?$/.test(req.path);
+        if (backups.isRestoring()) {
+            res.setHeader('Retry-After', '5');
+            res.setHeader('Cache-Control', 'no-store');
+            writeJson(res, { code: 503, message: 'the database is being restored; try again shortly' }, 503);
+            return;
+        }
+        if (upload) {
+            // refuse unauthorized uploads before receiving the file
+            try {
+                await authenticate(req, ['admin']);
+                backups.requireAdmin(req.user);
+            } catch (error) {
+                next(error);
+                return;
+            }
+        }
+        const restore = req.method === 'POST'
+            && /^\/rhbroberg\/pool-api\/1\.0\.0\/maintenance\/backups\/(restore|upload)\/?$/.test(req.path);
+        const download = req.method === 'GET' && /\/maintenance\/backups\/[^/]+\/download\/?$/.test(req.path);
+        if (!restore && !download) {
+            activeRequests++;
+            let done = false;
+            const finish = () => {
+                if (!done) {
+                    done = true;
+                    activeRequests--;
+                }
+            };
+            res.once('finish', finish);
+            res.once('close', finish);
+        }
+        next();
+    });
 
     app.use(express.json());
     // some sign-in services, Apple's among them, post their answer back as a form
@@ -124,4 +177,4 @@ var initializeServer = (cb: (app: any, server: any) => void) => {
     });
 };
 
-module.exports = { initializeServer };
+module.exports = { initializeServer, waitForRequests };

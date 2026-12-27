@@ -60,6 +60,10 @@ export async function commissionIfEmpty() {
  * returns ApiResponse
  **/
 export async function factoryReset(user?: AuthUser | null) {
+    return require('./DatabaseBackupService').aroundFactoryReset(() => eraseDatabase(user));
+};
+
+async function eraseDatabase(user?: AuthUser | null) {
     const who = nameOf(user);
     logger.warn(`REST ${who}: factory reset; erasing all history and accounts`);
     try {

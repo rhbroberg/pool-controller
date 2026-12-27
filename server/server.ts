@@ -2,6 +2,7 @@
 require('./config/config');
 const serverLogService = require('./service/ServerLogService');
 serverLogService.startCapture();
+const databaseBackupService = require('./service/DatabaseBackupService');
 
 var socketIO = require('socket.io');
 const { FrameParser, stuff } = require('./protocol/parse');
@@ -94,6 +95,7 @@ var syncIndexes = () => Promise.all([Event, Rollup, WeatherHour, WeatherDay].map
 // the API waits for this, so the default admin account exists before the first sign-in and
 // history uses the configured time zone
 const startupChecked = mongoose.connection.asPromise()
+    .then(() => databaseBackupService.initialize())
     .then(() => Promise.all([systemService.commissionIfEmpty(), settingsService.load(), externalAuthService.load(), heatingModelService.load(), syncIndexes()]))
     .catch((e: any) => logger.error(`startup checks failed: ${e}`));
 
@@ -110,6 +112,10 @@ scheduler.register(retentionJob);
 scheduler.register(weatherJob);
 scheduler.register(accountsJob);
 startupChecked.then(() => scheduler.start({ enabled: argv.jobs }));
+if (argv.jobs) {
+    startupChecked.then(() => databaseBackupService.start())
+        .catch((e: any) => logger.error(`could not start scheduled database backups: ${e.message}`));
+}
 // days begin at a different time in a new zone, so the daily rollups are redone right away, and
 // the weather's days with them; a new zip code needs its forecast straight away too
 settingsService.onChange((changes: any) => {
@@ -355,7 +361,18 @@ var dispatchEvent = (buf: Buffer, wire = stuff(buf)) => {
     return true;
 };
 
+// controller traffic received while the database is replaced is processed once the restore ends
+var deferredHunks: Buffer[] = [];
+var deferredBytes = 0;
+
 var handleHunk = (data: Buffer) => {
+    if (databaseBackupService.isRestoring()) {
+        if (deferredBytes + data.length <= 4 * 1024 * 1024) {
+            deferredHunks.push(Buffer.from(data));
+            deferredBytes += data.length;
+        }
+        return;
+    }
     parser.parse(data, (buf: any, length: any, wire: any) => {
         logger.debug(parser.toHexString());
         // maybe change Event to take the FrameParser instead of the buf?
@@ -740,11 +757,42 @@ systemService.registerResetListener(() => {
     }
 });
 
+databaseBackupService.registerRestoreHooks({
+    begin: async () => {
+        await require('./index').waitForRequests();
+    },
+    restored: async () => {
+        interpreter.reset();
+        heatPumpDisplay = false;
+        heatPumpModeKnown = false;
+        latestDisplay = undefined;
+        await settingsService.load();
+        await externalAuthService.load();
+        await heatingModelService.load();
+        if (argv.d !== 'file' && !argv.jobsOnly) {
+            await taskService.load();
+        }
+        // sockets authenticated before the restore reconnect against the restored accounts
+        if (io) {
+            io.disconnectSockets(true);
+        }
+    },
+    end: async () => {
+        const pending = deferredHunks;
+        deferredHunks = [];
+        deferredBytes = 0;
+        for (const data of pending) {
+            handleHunk(data);
+        }
+    }
+});
+
 // docker stop and Ctrl-C send these; exiting normally lets coverage and pending writes finish
 ['SIGTERM', 'SIGINT'].forEach((signal) => {
     process.once(signal, () => {
         logger.info(`${signal} received; shutting down`);
         scheduler.stop();
+        databaseBackupService.stop();
         serverLogService.flush()
             .catch(() => {})
             .then(() => mongoose.disconnect())

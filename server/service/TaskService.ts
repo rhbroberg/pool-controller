@@ -311,7 +311,7 @@ export async function setSpaParty(on: any, user: any) {
  * starts a scheduled preheat once the spa needs all the time left to reach its setpoint
  **/
 export async function tick() {
-    if (!scheduled) {
+    if (!scheduled || require('./DatabaseBackupService').isRestoring()) {
         return;
     }
     const lead = await leadTime();

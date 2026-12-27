@@ -874,6 +874,219 @@ paths:
         - OAuth2:
             - admin
       x-swagger-router-controller: ServerLogs
+  /maintenance/backups:
+    get:
+      tags:
+        - Maintenance
+      summary: List database backups and backup settings
+      operationId: getDatabaseBackups
+      responses:
+        '200':
+          description: List database backups and backup settings
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
+    post:
+      tags:
+        - Maintenance
+      summary: Back up the database now
+      description: Creates a backup and removes the oldest backups beyond the retention count.
+      operationId: createDatabaseBackup
+      responses:
+        '200':
+          description: Back up the database now
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
+  /maintenance/backups/settings:
+    put:
+      tags:
+        - Maintenance
+      summary: Change database backup schedule and retention
+      description: Daily times use the server time zone. Reducing keep immediately removes the oldest backups.
+      operationId: setDatabaseBackupSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                scheduled:
+                  type: boolean
+                  description: whether to back up every day; default true
+                time:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                  description: 'daily local time, HH:mm; default 04:00'
+                keep:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  description: number of backups to keep; default 14
+      responses:
+        '200':
+          description: Change database backup schedule and retention
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
+  /maintenance/backups/restore:
+    post:
+      tags:
+        - Maintenance
+      summary: Restore the database from a backup on the server
+      description: 'Replaces the entire database, including accounts, with the selected backup.'
+      operationId: restoreDatabaseBackup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - id
+              properties:
+                id:
+                  type: string
+      responses:
+        '200':
+          description: Restore the database from a backup on the server
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
+  /maintenance/backups/upload:
+    post:
+      tags:
+        - Maintenance
+      summary: Restore the database from an uploaded backup file
+      description: Send the backup file as application/octet-stream. The whole database is replaced.
+      operationId: restoreUploadedDatabaseBackup
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Restore the database from an uploaded backup file
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
+  '/maintenance/backups/{id}/download':
+    get:
+      tags:
+        - Maintenance
+      summary: Download a database backup
+      operationId: downloadDatabaseBackup
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: backup identifier returned by GET /maintenance/backups
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Download a database backup
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: invalid request or backup
+        '401':
+          description: sign in required
+        '403':
+          description: only an administrator can manage database backups
+        '404':
+          description: backup not found
+        '409':
+          description: another maintenance operation is running
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: DatabaseBackups
   /tasks:
     get:
       tags:

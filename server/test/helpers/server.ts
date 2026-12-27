@@ -3,6 +3,8 @@
 // REST API the way a client would. Each test file gets its own server so files can run at once.
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import mongoose from 'mongoose';
 import { errorMessageOf } from '../../types/domain';
@@ -99,6 +101,7 @@ var startServer = async ({
 }): Promise<TestServer> => {
     const port = await freePort();
     const uri = `${MONGO_HOST}/${database}`;
+    const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pool-test-backups-'));
     await dropDatabase(uri);
 
     const args = ['--import', 'tsx', 'server.ts', '-d', driver, ...extraArgs];
@@ -115,6 +118,7 @@ var startServer = async ({
             JWT_SECRET: 'rest-api-tests',
             // tests that hit /docs expect it; a production compose leaves this unset
             POOL_ENABLE_API_DOCS: '1',
+            POOL_BACKUP_DIR: backupDir,
             ...extraEnv
         },
         stdio: ['ignore', 'pipe', 'pipe']
@@ -151,6 +155,7 @@ var startServer = async ({
             { timeoutMs: STARTUP_MS, message: 'the server to start' });
     } catch (e) {
         child.kill('SIGKILL');
+        fs.rmSync(backupDir, { recursive: true, force: true });
         throw new Error(`${errorMessageOf(e)}\n--- server output ---\n${output}`);
     }
 
@@ -160,6 +165,7 @@ var startServer = async ({
         }
         child.kill('SIGTERM');
         const result = await Promise.race([exited, sleep(5000).then(() => undefined)]);
+        fs.rmSync(backupDir, { recursive: true, force: true });
         if (!result) {
             child.kill('SIGKILL');
             return exited;
