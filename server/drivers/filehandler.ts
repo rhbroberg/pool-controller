@@ -17,7 +17,9 @@ const listen = ((filename: string, cb: (data: Buffer) => void | Promise<void>) =
         // easiest hack to allow app to complete; mongoose is keeping everything alive, and there's no (easy) way to determine when it's done
         setTimeout(function() {
             logger.info('so long and thanks for all the fish');
-            mongoose.disconnect();
+            require('../service/ServerLogService').flush()
+                .catch(() => {})
+                .then(() => mongoose.disconnect());
         }, 1000);
     });
 });

@@ -38,6 +38,21 @@ proxy are TypeScript; `npm start` compiles them to JavaScript first.
 Under docker compose Caddy sends the public hostname to the web service, which forwards the API
 to the pool service.
 
+## Server logs
+
+Administrators can open **Server Maintenance › Server Logs** on the web, iOS and Android apps.
+The server stores its logs in MongoDB as well as writing them to the console.
+
+- `GET /maintenance/logs` returns a batch, newest first: 50 entries by default, at most 200.
+  Pass the response's `next` as `before` for older entries, or its `follow` as `after` for newer ones.
+  `search` finds literal text regardless of case; `levels` is a comma-separated list of
+  `trace`, `debug`, `info`, `warn`, `error` and `fatal`. A filtered batch may be empty and still
+  have a `next` cursor.
+- `GET /maintenance/logs/rotation` and `PUT /maintenance/logs/rotation` read and change rotation.
+  `maxSizeMB` (1–100, default 5) is the size at which a new log starts. `maxFiles` (1–20, default 5)
+  is the number of logs kept, including the current one. Reducing it deletes the oldest logs.
+- All of these endpoints require an administrator.
+
 ## Tests
 
 The REST API tests start the real server with the simulated controller, each test file on its

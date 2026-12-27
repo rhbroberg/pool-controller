@@ -63,9 +63,11 @@ export async function factoryReset(user?: AuthUser | null) {
     const who = nameOf(user);
     logger.warn(`REST ${who}: factory reset; erasing all history and accounts`);
     try {
-        await mongoose.connection.dropDatabase();
-        await Promise.all([Event, User, Rollup, Provider, AccessRequest, Invitation, WeatherHour, WeatherDay].map((model) => model.createIndexes()));
-        await commissionIfEmpty();
+        await require('./ServerLogService').aroundFactoryReset(async () => {
+            await mongoose.connection.dropDatabase();
+            await Promise.all([Event, User, Rollup, Provider, AccessRequest, Invitation, WeatherHour, WeatherDay].map((model) => model.createIndexes()));
+            await commissionIfEmpty();
+        });
     } catch (e) {
         logger.error(`factory reset failed: ${e}`);
         throw utils.respondWithCode(500, { code: 500, message: `factory reset failed: ${errorMessageOf(e)}` });
@@ -85,7 +87,9 @@ export async function restart(user?: AuthUser | null) {
     logger.warn(`REST ${nameOf(user)}: restart requested; exiting`);
     await activity.record(user, 'Restarted the server');
     setTimeout(() => {
-        mongoose.disconnect()
+        require('./ServerLogService').flush()
+            .catch(() => {})
+            .then(() => mongoose.disconnect())
             .catch(() => {})
             .then(() => process.exit(0));
     }, RESTART_DELAY_MS);
