@@ -59,6 +59,7 @@ describe('MCP tools', () => {
             ['get_tasks'],
             ['get_heating'],
             ['get_setpoint', { body: 'pool', device: 'heater1' }],
+            ['get_chlorinator'],
             ['get_heating_model'],
             ['get_weather'],
             ['get_history', { names: ['pool temp'] }],
@@ -91,6 +92,9 @@ describe('MCP tools', () => {
             ['set_spa_party', { on: false, confirm: true }],
             ['set_water_mode', { mode: 'spa', confirm: true }],
             ['set_setpoint', { body: 'spa', device: 'heatpump', degrees: 96, confirm: true }],
+            ['set_chlorinator', { percent: 0, confirm: true }],
+            ['set_chlorinator', { percent: 65, confirm: true }],
+            ['set_chlorinator', { percent: 100, confirm: true }],
             ['press_panel_key', { key: 'menu', confirm: true }],
             ['set_filtration', { pumpId: 'pool', on: true, confirm: true }],
             ['set_heater', { body: 'pool', on: false, confirm: true }],
@@ -138,6 +142,21 @@ describe('MCP tools', () => {
         });
         assert.equal(result.isError, true);
         assert.equal(fake.calls.length, before);
+    });
+
+    it('rejects invalid chlorinator setpoints and sends valid ones', async () => {
+        const { client, pool: fake } = await setup(true);
+        for (const percent of [-5, 105, 42, 2.5]) {
+            const result = await client.callTool({ name: 'set_chlorinator', arguments: { percent, confirm: true } });
+            assert.equal(result.isError, true);
+        }
+        const unconfirmed = await client.callTool({ name: 'set_chlorinator', arguments: { percent: 50 } });
+        assert.equal(unconfirmed.isError, true);
+        assert.equal(fake.calls.some((call) => call.url.includes('/chlorinator/')), false);
+
+        const result = await client.callTool({ name: 'set_chlorinator', arguments: { percent: 50, confirm: true } });
+        assert.equal(result.isError, undefined);
+        assert.equal(fake.calls.some((call) => call.method === 'PUT' && call.url.endsWith('/chlorinator/setpoint/50')), true);
     });
 
     it('does not talk to the pool without the MCP bearer token', async () => {

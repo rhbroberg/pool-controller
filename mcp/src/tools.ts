@@ -75,6 +75,12 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
         annotations: readOnly
     }, async ({ body, device }) => runTool(() => client.get(`/heating/setpoints/${body}/${device}`)));
 
+    server.registerTool('get_chlorinator', {
+        title: 'Get chlorinator setpoint',
+        description: 'The pool chlorinator’s normal output setpoint (0–100% in 5% increments), or null until the server has read it from the controller.',
+        annotations: readOnly
+    }, async () => runTool(() => client.get('/chlorinator')));
+
     server.registerTool('get_heating_model', {
         title: 'Get heating model',
         description: 'The heating model the estimates use, or null until one has been saved.',
@@ -279,6 +285,21 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
         annotations: writeHint
     }, async ({ body, device, degrees }) =>
         runTool(() => client.put(`/heating/setpoints/${body}/${device}/${degrees}`)));
+
+    server.registerTool('set_chlorinator', {
+        title: 'Set chlorinator setpoint',
+        description: 'Set the pool chlorinator’s normal output (0–100% in 5% increments) through the controller’s Settings menu. Send the final value once, since each change takes the controller through its menus. Requires an administrator account and confirm: true.',
+        inputSchema: z.object({
+            percent: z.number().int().min(0).max(100).multipleOf(5).describe('chlorinator output in percent, 0–100 in steps of 5'),
+            confirm: confirmSchema
+        }),
+        annotations: writeHint
+    }, async ({ percent, confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to change the chlorinator');
+        }
+        return runTool(() => client.put(`/chlorinator/setpoint/${percent}`));
+    });
 
     server.registerTool('press_panel_key', {
         title: 'Press panel key',

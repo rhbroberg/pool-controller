@@ -9,6 +9,7 @@ export const READ_TOOLS = [
     'get_tasks',
     'get_heating',
     'get_setpoint',
+    'get_chlorinator',
     'get_heating_model',
     'get_weather',
     'get_history',
@@ -33,6 +34,7 @@ export const WRITE_TOOLS = [
     'set_spa_party',
     'set_water_mode',
     'set_setpoint',
+    'set_chlorinator',
     'press_panel_key',
     'set_filtration',
     'set_heater',
@@ -44,6 +46,7 @@ export const RESOURCE_URIS = [
     'pool://status',
     'pool://tasks',
     'pool://heating',
+    'pool://chlorinator',
     'pool://weather',
     'pool://panel',
     'pool://system'
