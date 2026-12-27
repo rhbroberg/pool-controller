@@ -149,6 +149,7 @@ private fun SiteNav(session: SiteSession) {
             composable("panel") { PanelScreen(session, nav) }
             composable("events") { EventLogScreen(session, nav) }
             composable("maintenance") { MaintenanceScreen(session, nav) }
+            composable("maintenance/logs") { ServerLogsScreen(session, nav) }
             composable("settings") { SettingsScreen(session, nav) }
             composable("thermostat/{water}") { entry ->
                 ThermostatScreen(session, WaterBody.valueOf(entry.arguments?.getString("water")!!.uppercase()), nav)
