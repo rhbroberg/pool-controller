@@ -21,19 +21,22 @@ const logger = log4js.getLogger();
 // a status change and the display reading after it often arrive together; one heating push covers both
 const HEATING_DELAY_MS = 150;
 
-type PushName = 'heating' | 'tasks';
+type PushName = 'heating' | 'tasks' | 'chlorinator';
 type SourceFn = () => Promise<unknown>;
 
 let io: { emit(event: string, body: unknown): void } | undefined;
-const sources: Record<PushName, SourceFn> = { heating: async () => null, tasks: async () => null };
+const sources: Record<PushName, SourceFn> = { heating: async () => null, tasks: async () => null, chlorinator: async () => null };
 const timers: Partial<Record<PushName, NodeJS.Timeout | undefined>> = {};
 
 /**
  * io is the socket.io server; heating() and tasks() resolve with what GET /heating and
  * GET /tasks answer
  **/
-export function attach(server: typeof io, { heating, tasks }: { heating?: SourceFn; tasks?: SourceFn } = {}) {
+export function attach(server: typeof io, { heating, tasks, chlorinator }: { heating?: SourceFn; tasks?: SourceFn; chlorinator?: SourceFn } = {}) {
     io = server;
+    if (chlorinator) {
+        sources.chlorinator = chlorinator;
+    }
     if (heating) {
         sources.heating = heating;
     }
@@ -76,6 +79,10 @@ export function heatingChanged() {
 
 export function tasksChanged() {
     pushSoon('tasks');
+}
+
+export function chlorinatorChanged() {
+    pushSoon('chlorinator');
 }
 
 /**

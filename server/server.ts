@@ -17,6 +17,7 @@ const panelService = require('./service/PanelService');
 const systemService = require('./service/SystemService');
 const waterService = require('./service/WaterService');
 const heatingService = require('./service/HeatingService');
+const chlorinatorService = require('./service/ChlorinatorService');
 const heatingModelService = require('./service/HeatingModelService');
 const taskService = require('./service/TaskService');
 const settingsService = require('./service/SettingsService');
@@ -98,6 +99,7 @@ const startupChecked = mongoose.connection.asPromise()
 heatingModelService.onChange(() => liveService.heatingChanged());
 // a setpoint change (including one written through the Settings menu) refreshes every app
 heatingService.onChange(() => liveService.heatingChanged());
+chlorinatorService.onChange(() => liveService.chlorinatorChanged());
 // a preheat scheduled, cancelled or started shows on every app at once
 taskService.onChange(() => liveService.tasksChanged());
 
@@ -135,7 +137,11 @@ if (argv.d !== 'file' && !argv.jobsOnly) {
     startupChecked.then(() => initializeServer((app: any, server: any) => {
         app.use(express.static(publicPath));
         io = socketIO(server);
-        liveService.attach(io, { heating: () => heatingService.getHeating(), tasks: () => taskService.getTasks() });
+        liveService.attach(io, {
+            heating: () => heatingService.getHeating(),
+            tasks: () => taskService.getTasks(),
+            chlorinator: async () => chlorinatorService.getChlorinator()
+        });
 
         // every live client must present the same x-auth token the REST API uses (Socket.IO
         // auth payload, query string, or header for non-browser clients)
@@ -650,12 +656,16 @@ heatingService.registerStateSource(() => ({
     ambient: knownTemp('ambient')
 }));
 var menuSetpoints: { refresh: () => Promise<unknown> } | undefined;
+var menuChlorinator: import('./protocol/setpointMenu').MenuChlorinatorStore | undefined;
 if (driver && driver.setpoints) {
     heatingService.registerSetpoints(driver.setpoints);
+    if (driver.chlorinator) {
+        chlorinatorService.registerChlorinator(driver.chlorinator);
+    }
 } else if (argv.d === 'serial') {
     // real panel: PUT /heating/setpoints/{pool|spa}/{heater1|heatpump}/°F walks Settings
-    const { createSetpointStore } = require('./protocol/setpointMenu');
-    menuSetpoints = createSetpointStore({
+    const { createSetpointStore, createChlorinatorStore } = require('./protocol/setpointMenu');
+    const panelPort = {
         press: (key: string) => queuePanelKey(key, 'setpoint menu'),
         // drop any unsent frame once the LCD has moved, so a late keep-alive cannot double-step
         clearPending: () => {
@@ -668,11 +678,15 @@ if (driver && driver.setpoints) {
             }
         },
         display: () => latestDisplay
-    });
+    };
+    menuChlorinator = createChlorinatorStore(panelPort);
+    chlorinatorService.registerChlorinator(menuChlorinator);
+    menuSetpoints = createSetpointStore(panelPort, 80, menuChlorinator);
     heatingService.registerSetpoints(menuSetpoints);
     const pullFromPanel = (why: string) => menuSetpoints!.refresh()
         .then(() => liveService.heatingChanged())
-        .catch((e: any) => logger.warn(`could not read setpoints from Settings (${why}): ${e.message}`));
+        .catch((e: any) => logger.warn(`could not read setpoints from Settings (${why}): ${e.message}`))
+        .finally(() => liveService.chlorinatorChanged());
     const refreshWhenShown = setInterval(() => {
         if (!latestDisplay) {
             return;
@@ -704,6 +718,11 @@ systemService.registerResetListener(() => {
     externalAuthService.load().catch((e: any) => logger.error(`could not reload sign-in settings: ${e.message}`));
     taskService.load().then(() => liveService.tasksChanged()).catch((e: any) => logger.error(`could not reload scheduled tasks: ${e.message}`));
     // factory reset clears panel setpoints too; re-read Settings once the display returns
+    chlorinatorService.resetMemory();
+    if (menuChlorinator) {
+        menuChlorinator.clear();
+    }
+    liveService.chlorinatorChanged();
     if (menuSetpoints) {
         const wait = setInterval(() => {
             if (!latestDisplay) {
@@ -712,7 +731,8 @@ systemService.registerResetListener(() => {
             clearInterval(wait);
             menuSetpoints!.refresh()
                 .then(() => liveService.heatingChanged())
-                .catch((e: any) => logger.warn(`could not re-read setpoints after reset: ${e.message}`));
+                .catch((e: any) => logger.warn(`could not re-read setpoints after reset: ${e.message}`))
+                .finally(() => liveService.chlorinatorChanged());
         }, 5000);
         wait.unref?.();
     }
