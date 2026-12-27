@@ -155,7 +155,10 @@
 
     .stage {
       position: relative;
-      min-height: 620px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 18px;
     }
     .phone, .watch, .browser {
       position: absolute;
@@ -163,10 +166,12 @@
       box-shadow: 0 30px 60px rgba(0, 0, 0, 0.28);
     }
     .phone {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
       width: 248px;
-      height: 508px;
-      right: 24px;
-      top: 0;
+      height: auto;
+      margin-right: 24px;
       border-radius: 38px;
       padding: 12px;
       border: 3px solid #1b3344;
@@ -257,10 +262,12 @@
     }
 
     .watch {
+      position: relative;
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: center;
       width: 152px;
       height: 198px;
-      left: 18px;
-      bottom: 228px;
       border-radius: 40px;
       padding: 11px;
       border: 3px solid #1b3344;
@@ -289,28 +296,97 @@
     }
 
     .browser {
-      width: 230px;
-      height: 142px;
-      left: 0;
-      bottom: 18px;
+      position: relative;
+      grid-column: 1 / -1;
+      grid-row: 2;
+      width: 100%;
       border-radius: 16px;
       overflow: hidden;
-      background: white;
+      background: #f2f2f7;
       color: #111;
       z-index: 1;
+      line-height: 1.25;
     }
     .browser-chrome {
-      height: 28px;
+      height: 34px;
       background: #e8eef2;
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 0 10px;
+      padding: 0 12px;
+      border-bottom: 1px solid #d5dfe5;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #c5d0d6; }
-    .browser-body { padding: 10px; }
-    .browser-body .temps { padding: 0; }
-    .browser-body .temp b { font-size: 1.2rem; }
+    .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ff5f57; }
+    .dot:nth-child(2) { background: #febc2e; }
+    .dot:nth-child(3) { background: #28c840; }
+    .browser-address {
+      flex: 1;
+      margin-left: 8px;
+      background: white;
+      border-radius: 6px;
+      padding: 4px 10px;
+      color: #4d6b7c;
+      font-size: 0.7rem;
+    }
+    .browser-body { padding: 12px 14px 14px; }
+    .web-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .web-header img { width: 22px; height: 22px; border-radius: 6px; }
+    .web-live {
+      margin-left: auto;
+      color: #18794e;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+    .web-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 10px 0;
+      padding-bottom: 9px;
+      border-bottom: 1px solid #dce2e6;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #4d6b7c;
+    }
+    .web-nav span { padding: 4px 9px; border-radius: 999px; }
+    .web-nav .active { background: #dceff8; color: #026a9f; }
+    .web-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .web-stats > div, .web-chart {
+      background: white;
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+    .web-stats small { display: block; color: #5b6d78; font-size: 0.68rem; font-weight: 700; }
+    .web-stats b { display: block; margin-top: 2px; font-size: 1.25rem; letter-spacing: -0.03em; }
+    .web-stats .web-pool { color: var(--pool); }
+    .web-stats .web-spa { color: #e87525; }
+    .web-chart { margin-top: 8px; }
+    .web-chart-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .web-legend { display: flex; gap: 10px; font-weight: 600; }
+    .web-chart svg { display: block; width: 100%; height: 82px; margin-top: 5px; }
+    .web-chart-time {
+      display: flex;
+      justify-content: space-between;
+      color: #5b6d78;
+      font-size: 0.62rem;
+      margin-top: 3px;
+    }
 
     .wave {
       display: block;
@@ -520,6 +596,12 @@
     footer p { margin: 8px 0 0; color: rgba(255, 255, 255, 0.72); }
     .foot .brand img { width: 44px; height: 44px; }
 
+    @media (min-width: 901px) {
+      .phone { zoom: 0.78; }
+      .watch { zoom: 0.85; }
+      .stage { gap: 14px; }
+    }
+
     @media (max-width: 900px) {
       .nav-links { display: none; }
       .hero-grid, .mosaic, .learn, .guest, .platforms, .steps, .more, .foot {
@@ -528,6 +610,8 @@
       .stage {
         min-height: 0;
         display: flex;
+        flex-direction: column;
+        align-items: center;
         justify-content: center;
         padding: 12px 0 8px;
       }
@@ -535,8 +619,9 @@
         position: relative;
         right: auto;
         top: auto;
+        margin-right: 0;
       }
-      .watch, .browser { display: none; }
+      .watch { display: none; }
       .tile.wide { grid-column: auto; }
       section { padding: 64px 0; }
       .foot { align-items: start; }
@@ -623,11 +708,39 @@
             </div>
           </div>
           <div class="browser">
-            <div class="browser-chrome"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>
+            <div class="browser-chrome">
+              <i class="dot"></i><i class="dot"></i><i class="dot"></i>
+              <div class="browser-address">https://pool.local</div>
+            </div>
             <div class="browser-body">
-              <div class="temps">
-                <div class="temp pool"><small>POOL</small><b>84°F</b></div>
-                <div class="temp spa"><small>SPA · heating</small><b>96°F</b></div>
+              <div class="web-header">
+                <img src="icon.svg" alt="">
+                <span>Pool Status</span>
+                <span class="web-live">● Live</span>
+              </div>
+              <div class="web-nav">
+                <span class="active">Dashboard</span>
+                <span>Equipment</span>
+                <span>History</span>
+                <span>Event Log</span>
+              </div>
+              <div class="web-stats">
+                <div><small>POOL</small><b class="web-pool">84°F</b></div>
+                <div><small>SPA · HEATING</small><b class="web-spa">102°F</b></div>
+                <div><small>SALT</small><b>3,200 ppm</b></div>
+              </div>
+              <div class="web-chart">
+                <div class="web-chart-head">
+                  <span>Temperature history</span>
+                  <span class="web-legend"><span class="web-pool">Pool</span><span class="web-spa">Spa</span></span>
+                </div>
+                <svg viewBox="0 0 460 82" preserveAspectRatio="none">
+                  <path d="M0 8H460M0 40H460M0 76H460" fill="none" stroke="#e8edf0" stroke-width="1"/>
+                  <path d="M0 58 C65 56 100 45 150 36 S245 18 310 14 S400 11 460 10 L460 82H0Z" fill="#ff8a3d" opacity="0.1"/>
+                  <path d="M0 58 C65 56 100 45 150 36 S245 18 310 14 S400 11 460 10" fill="none" stroke="#ff8a3d" stroke-width="2.5"/>
+                  <path d="M0 73 C70 72 110 70 170 70 S270 66 330 66 S410 63 460 63" fill="none" stroke="#008fc7" stroke-width="2.5"/>
+                </svg>
+                <div class="web-chart-time"><span>3 PM</span><span>4 PM</span><span>5 PM</span><span>6 PM</span></div>
               </div>
             </div>
           </div>
