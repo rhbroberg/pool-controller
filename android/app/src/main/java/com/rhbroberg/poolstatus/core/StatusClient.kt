@@ -280,6 +280,85 @@ class StatusClient(
     suspend fun updateServerLogRotation(maxSizeMB: Int, maxFiles: Int, token: String): ServerLogRotation =
         send("PUT", "maintenance/logs/rotation", token, """{"maxSizeMB":$maxSizeMB,"maxFiles":$maxFiles}""")
 
+    suspend fun fetchDatabaseBackups(token: String): DatabaseBackupStatus =
+        get("maintenance/backups", token = token)
+
+    suspend fun createDatabaseBackup(token: String): DatabaseBackupCreated =
+        send("POST", "maintenance/backups", token, timeoutSeconds = 180)
+
+    suspend fun updateDatabaseBackupSettings(scheduled: Boolean, time: String, keep: Int, token: String): DatabaseBackupStatus {
+        val body = buildJsonObject {
+            put("scheduled", scheduled)
+            put("time", time)
+            put("keep", keep)
+        }
+        return send("PUT", "maintenance/backups/settings", token, body.toString(), timeoutSeconds = 30)
+    }
+
+    suspend fun restoreDatabaseBackup(id: String, token: String): DatabaseRestoreResult =
+        send("POST", "maintenance/backups/restore", token,
+            buildJsonObject { put("id", id) }.toString(), timeoutSeconds = 180)
+
+    suspend fun restoreUploadedDatabaseBackup(file: DatabaseBackupFile, token: String): DatabaseRestoreResult {
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = file.sizeBytes
+            override fun isOneShot() = true
+            override fun writeTo(sink: okio.BufferedSink) {
+                file.open().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+        return backupTransfer("POST", "maintenance/backups/upload", token, body) { response ->
+            PoolJson.decodeFromString<DatabaseRestoreResult>(response.body?.string().orEmpty())
+        }
+    }
+
+    suspend fun downloadDatabaseBackup(id: String, token: String, openOutput: () -> java.io.OutputStream) {
+        backupTransfer("GET", "maintenance/backups/${path(id)}/download", token, null) { response ->
+            val input = response.body?.byteStream() ?: throw StatusClientError.BadResponse()
+            openOutput().use { output -> input.copyTo(output) }
+        }
+    }
+
+    private suspend fun <T> backupTransfer(
+        method: String,
+        path: String,
+        token: String,
+        body: okhttp3.RequestBody?,
+        receive: (okhttp3.Response) -> T
+    ): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val client = http.newBuilder()
+            .callTimeout(30, TimeUnit.MINUTES)
+            .readTimeout(180, TimeUnit.SECONDS)
+            .writeTimeout(180, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val request = Request.Builder()
+            .url(url(path))
+            .header("x-auth", token)
+            .method(method, body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            when (response.code) {
+                in 200..299 -> receive(response)
+                else -> {
+                    val data = response.body?.string().orEmpty()
+                    val message = runCatching { PoolJson.decodeFromString<ServerMessage>(data).message }.getOrNull()
+                    if (response.code == 401) throw StatusClientError.Unauthorized(message)
+                    throw StatusClientError.Server(response.code, message)
+                }
+            }
+        }
+    }
+
     suspend fun fetchHeatingModel(): HeatingModelState = get("heating/model")
     suspend fun startHeatingScan(from: Instant, to: Instant, token: String): HeatingScan =
         send("POST", "heating/model/scan", token, """{"from":"${from.toIso()}","to":"${to.toIso()}"}""")

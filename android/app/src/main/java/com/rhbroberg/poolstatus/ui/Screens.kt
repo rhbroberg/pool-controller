@@ -1504,6 +1504,15 @@ fun MaintenanceScreen(session: SiteSession, nav: NavController) {
                     Text("Search the server’s log and choose how it rotates.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (store.auth.isAdmin) {
+                GroupedBlock {
+                    TextButton(onClick = { nav.navigate("maintenance/backups") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Database Backups", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    }
+                    Text("Back up and restore the database, and schedule daily backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             settings?.let { s ->
                 SectionLabel("Location")
                 GroupedBlock {
