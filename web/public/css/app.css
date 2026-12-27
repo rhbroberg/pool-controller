@@ -2617,3 +2617,11 @@ a.form-row .action-text {
 @media (max-width: 600px) {
     body:has(.server-log-controls) .topbar-leading .bar-button span { display: none; }
 }
+
+.database-backups select, .database-backups input[type="time"], .database-backups input[type="number"] { margin-left: auto; max-width: 100%; }
+.database-backups input[type="number"] { width: 7em; }
+.database-backups input[type="file"] { min-width: 0; max-width: 100%; margin-left: auto; }
+@media (max-width: 600px) {
+    .database-backups .form-row { flex-wrap: wrap; gap: 8px; }
+    body:has(.database-backups-bar) .topbar-leading .bar-button span { display: none; }
+}

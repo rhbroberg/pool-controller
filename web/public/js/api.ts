@@ -468,6 +468,66 @@ export class Client {
         return this.send('PUT', 'maintenance/logs/rotation', { token, body: changes });
     }
 
+    fetchDatabaseBackups(token: string) {
+        return this.send('GET', 'maintenance/backups', { token });
+    }
+
+    createDatabaseBackup(token: string) {
+        return this.send('POST', 'maintenance/backups', { token, timeout: 180000 });
+    }
+
+    updateDatabaseBackupSettings(changes: { scheduled: boolean; time: string; keep: number }, token: string) {
+        return this.send('PUT', 'maintenance/backups/settings', { token, body: changes });
+    }
+
+    restoreDatabaseBackup(id: string, token: string) {
+        return this.send('POST', 'maintenance/backups/restore', { token, body: { id }, timeout: 180000 });
+    }
+
+    async transferDatabaseBackup(method: 'GET' | 'POST', path: string, token: string, file?: Blob): Promise<Response> {
+        const headers: Record<string, string> = { 'x-auth': token };
+        if (file) {
+            headers['Content-Type'] = 'application/octet-stream';
+        }
+        let response: Response;
+        try {
+            response = await this.fetch(this.url(path), {
+                method,
+                headers,
+                body: file,
+                signal: AbortSignal.timeout(180000),
+                cache: 'no-store'
+            });
+        } catch (error: unknown) {
+            const message = errorNameOf(error) === 'TimeoutError' ? 'The pool server didn’t answer in time.' : 'Can’t reach the web service.';
+            throw new ApiError('unreachable', { message });
+        }
+        if (response.ok) {
+            return response;
+        }
+        let message: string | undefined;
+        try {
+            const data: any = await response.json();
+            message = data && typeof data.message === 'string' ? data.message : undefined;
+        } catch {
+            message = undefined;
+        }
+        if (response.headers.get(UNREACHABLE_HEADER)) {
+            throw new ApiError('unreachable', { status: response.status, message });
+        }
+        throw new ApiError(response.status === 401 ? 'unauthorized' : 'server', { status: response.status, message });
+    }
+
+    async restoreUploadedDatabaseBackup(file: Blob, token: string) {
+        const response = await this.transferDatabaseBackup('POST', 'maintenance/backups/upload', token, file);
+        return response.json();
+    }
+
+    async downloadDatabaseBackup(id: string, token: string): Promise<Blob> {
+        const response = await this.transferDatabaseBackup('GET', `maintenance/backups/${encodeURIComponent(id)}/download`, token);
+        return response.blob();
+    }
+
     async factoryReset(token: string) {
         const result = await this.send('POST', 'system/factory-reset', { token });
         return (result && result.message) || 'Factory reset complete.';

@@ -336,6 +336,10 @@ export const mountMaintenance = (root: any, app: any) => {
                         : null,
                     settingsError ? formSection({}, h('div', { class: 'warning-line' }, icon('warning'), settingsError)) : null,
                     store.isAdmin
+                        ? formSection({ footer: 'Back up and restore the database, and choose the backup schedule and how many backups to keep.' },
+                            linkRow('Database Backups', '#/maintenance/backups'))
+                        : null,
+                    store.isAdmin
                         ? formSection({ footer: 'Search the server’s log, follow new entries, and control log rotation.' },
                             linkRow('Server Logs', '#/maintenance/logs'))
                         : null,

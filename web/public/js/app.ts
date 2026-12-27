@@ -17,6 +17,7 @@ import { mountAccounts, mountAccountDetail } from './views/accounts.js';
 import { mountMaintenance } from './views/maintenance.js';
 import { mountReprocess } from './views/reprocess.js';
 import { mountServerLogs } from './views/server-logs.js';
+import { mountDatabaseBackups } from './views/database-backups.js';
 import { watchCommissioning } from './views/commissioning.js';
 import { mountSignIn } from './views/sign-in.js';
 import { mountSignInComplete } from './views/signin-complete.js';
@@ -45,6 +46,7 @@ const ROUTES: [RegExp, RouteHandler][] = [
     [/^maintenance$/, (root, app) => mountMaintenance(root, app)],
     [/^maintenance\/reprocess$/, (root, app) => mountReprocess(root, app)],
     [/^maintenance\/logs$/, (root, app) => mountServerLogs(root, app)],
+    [/^maintenance\/backups$/, (root, app) => mountDatabaseBackups(root, app)],
     [/^sign-in$/, (root, app) => mountSignInSettings(root, app)],
     [/^signin\/complete$/, (root, app, _, query) => mountSignInComplete(root, app, query)],
     [/^join$/, (root, app, _, query) => mountJoin(root, app, query)]
