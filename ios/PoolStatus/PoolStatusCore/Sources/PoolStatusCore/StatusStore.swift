@@ -53,6 +53,8 @@ public final class StatusStore {
     public private(set) var readings: [StatusReading] = []
     /// Setpoints and what the heater and heat pump are doing; nil from a server without them.
     public private(set) var heating: HeatingStatus?
+    /// The chlorinator's output setpoint; nil from a server without it.
+    public private(set) var chlorinator: ChlorinatorStatus?
     /// Today's forecast; nil until it's been asked for, and from a server without weather.
     public private(set) var weather: WeatherReport?
     /// Whether each task is on, and a spa preheat waiting for its time; nil from a server without tasks.
@@ -341,6 +343,8 @@ public final class StatusStore {
             markConnected()
         case .heating(let pushed):
             heating = pushed
+        case .chlorinator(let pushed):
+            chlorinator = pushed
         case .tasks(let pushed):
             tasks = pushed
         case .event(let entry):
@@ -402,10 +406,12 @@ public final class StatusStore {
             async let weatherReport = checkWeather ? try? client.fetchWeather() : nil
             // and so are tasks
             async let taskStatus = try? client.fetchTasks()
+            async let chlorinatorStatus = try? client.fetchChlorinator()
             let fetched = try await client.fetchStatus()
             let fetchedHeating = await heatingStatus
             let fetchedWeather = await weatherReport
             let fetchedTasks = await taskStatus
+            let fetchedChlorinator = await chlorinatorStatus
             guard number > newestApplied else {
                 return
             }
@@ -413,6 +419,7 @@ public final class StatusStore {
             readings = fetched
             heating = fetchedHeating
             tasks = fetchedTasks
+            chlorinator = fetchedChlorinator
             if checkWeather {
                 weatherCheckedAt = .now
                 weather = fetchedWeather ?? weather
@@ -484,6 +491,18 @@ public final class StatusStore {
             }
         }
         await refresh()
+    }
+
+    public func setChlorinator(_ percent: Int) async throws {
+        if auth.credentials != nil && !auth.isAdmin {
+            throw AuthError.forbidden(.changeSetpoints)
+        }
+        let result = try await auth.authorized(.changeSetpoints) { client, token in
+            try await client.setChlorinator(percent, token: token)
+        }
+        refreshesStarted += 1
+        newestApplied = refreshesStarted
+        chlorinator = result
     }
 
     /// Sends a change, then waits until `confirmed` holds, the server stops answering, or

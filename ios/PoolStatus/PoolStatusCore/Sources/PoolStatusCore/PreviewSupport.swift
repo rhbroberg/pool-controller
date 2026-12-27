@@ -95,6 +95,26 @@ private nonisolated enum PreviewTasks {
     }
 }
 
+private nonisolated enum PreviewChlorinator {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var value = 70
+
+    static func reply(setting percent: Int? = nil) -> (Int, String) {
+        lock.withLock {
+            if ProcessInfo.processInfo.arguments.contains("-uiTestChlorinatorFailure"), percent != nil {
+                return (503, #"{"code":503,"message":"The controller did not save the chlorinator setpoint."}"#)
+            }
+            if let percent {
+                guard (0...100).contains(percent), percent % 5 == 0 else {
+                    return (400, #"{"code":400,"message":"invalid chlorinator setpoint"}"#)
+                }
+                value = percent
+            }
+            return (200, #"{"setpoint":\#(value),"minimum":0,"maximum":100,"step":5,"reachesController":true}"#)
+        }
+    }
+}
+
 /// The pretend server's accounts: an admin, a guest yet to use its link, an operator, and an
 /// archived guest; adding a guest or deleting the archived ones changes them.
 private nonisolated enum PreviewAccounts {
@@ -205,7 +225,10 @@ private nonisolated final class PreviewURLProtocol: URLProtocol, @unchecked Send
                 return (401, #"{"message":"sign in again"}"#)
             }
             let name = token.hasPrefix("token-") ? String(token.dropFirst("token-".count)) : "preview"
-            return (200, #"{"email":"\#(name)","role":"\#(name == PreviewServer.guestName ? "user" : "admin")"}"#)
+            let role = ProcessInfo.processInfo.arguments.contains("-uiTestViewer") ? "viewer"
+                : ProcessInfo.processInfo.arguments.contains("-uiTestOperator") ? "user"
+                : name == PreviewServer.guestName ? "user" : "admin"
+            return (200, #"{"email":"\#(name)","role":"\#(role)"}"#)
         case ("POST", "users/login/guest"):
             let fields = sent.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: String] ?? [:]
             guard fields["email"] == PreviewServer.guestName, fields["code"] == PreviewServer.guestCode else {
@@ -224,6 +247,13 @@ private nonisolated final class PreviewURLProtocol: URLProtocol, @unchecked Send
         case ("DELETE", "users/archived"):
             PreviewAccounts.deleteArchived()
             return (200, ok)
+        case ("GET", "chlorinator"):
+            return PreviewChlorinator.reply()
+        case ("PUT", _) where path.hasPrefix("chlorinator/setpoint/"):
+            guard let percent = Int(path.dropFirst("chlorinator/setpoint/".count)) else {
+                return (400, #"{"code":400,"message":"invalid chlorinator setpoint"}"#)
+            }
+            return PreviewChlorinator.reply(setting: percent)
         case ("GET", "tasks"):
             return (200, PreviewTasks.json())
         case ("PUT", _) where path.hasPrefix("tasks/"):

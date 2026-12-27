@@ -337,4 +337,15 @@ var setpoints = {
     }
 };
 
-module.exports = { listen, writeEvent, setpoints };
+var chlorinatorValue = 70;
+var chlorinator = {
+    reachesController: true,
+    get: () => chlorinatorValue,
+    set: (percent: number) => {
+        chlorinatorValue = percent;
+        logger.debug(`simulator: chlorinator setpoint is now ${percent}%`);
+        return percent;
+    }
+};
+
+module.exports = { listen, writeEvent, setpoints, chlorinator };

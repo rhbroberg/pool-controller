@@ -97,6 +97,15 @@ export const defaultPoolHandler: FakeHandler = (call) => {
     if (path.startsWith('/heating/setpoints/') && call.method === 'PUT') {
         return { status: 200, body: { setpoint: 86, previousSetpoint: 84 } };
     }
+    if (path === '/chlorinator' && call.method === 'GET') {
+        return { status: 200, body: { setpoint: 70, minimum: 0, maximum: 100, step: 5, reachesController: true } };
+    }
+    if (path.startsWith('/chlorinator/setpoint/') && call.method === 'PUT') {
+        return {
+            status: 200,
+            body: { setpoint: Number(path.split('/')[3]), minimum: 0, maximum: 100, step: 5, reachesController: true }
+        };
+    }
     if (path === '/heating/model') {
         return { status: 200, body: { model: null } };
     }

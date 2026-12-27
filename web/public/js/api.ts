@@ -3,6 +3,14 @@
 import type { HistoryPoint, HistoryResponse, HistorySample, HistorySeries, Reading, ReprocessRun, SignInResult } from './types.js';
 import { errorNameOf } from './types.js';
 
+export interface ChlorinatorStatus {
+    setpoint: number | null;
+    minimum: number;
+    maximum: number;
+    step: number;
+    reachesController: boolean;
+}
+
 export const API_PATH = '/rhbroberg/pool-api/1.0.0';
 const DEFAULT_TIMEOUT_MS = 10000;
 const UNREACHABLE_HEADER = 'x-pool-web-unreachable';
@@ -163,6 +171,14 @@ export class Client {
 
     fetchHeating(token: string) {
         return this.send('GET', 'heating', { token });
+    }
+
+    fetchChlorinator(token: string): Promise<ChlorinatorStatus> {
+        return this.send('GET', 'chlorinator', { token });
+    }
+
+    setChlorinator(percent: number, token: string, keepalive = false): Promise<ChlorinatorStatus> {
+        return this.send('PUT', `chlorinator/setpoint/${percent}`, { token, timeout: 150000, keepalive });
     }
 
     /** the heating model in use, { model, defaultRange }; model is null until one is saved */

@@ -1,6 +1,7 @@
 // The pool's state as the page shows it: readings, heating, the connection and the sign-in.
 
-import { ApiError, isAbort, toDate, toReading } from './api.js';import {
+import { ApiError, isAbort, toDate, toReading } from './api.js';
+import type { ChlorinatorStatus } from './api.js';import {
     canControl,
     isAdmin,
     isOn,
@@ -40,6 +41,8 @@ import type { HistoryResponse } from './types.js';
  * Index signature removed so method return types stay generic-friendly.
  **/
 export type StoreClient = {
+    fetchChlorinator?(token: string): Promise<ChlorinatorStatus | null>;
+    setChlorinator?(percent: number, token: string, keepalive?: boolean): Promise<ChlorinatorStatus>;
     fetchStatus(token: string): Promise<Reading[]>;
     fetchHeating(token: string): Promise<HeatingStatus | null>;
     fetchTasks(token: string): Promise<TasksState | null>;
@@ -102,6 +105,7 @@ export class StatusStore {
     client: StoreClient;
     readings: Reading[];
     heating: HeatingStatus | null;
+    chlorinator: ChlorinatorStatus | null = null;
     weather: WeatherForecast | null;
     tasks: TasksState | null;
     pendingTasks: Record<string, boolean>;
@@ -359,6 +363,10 @@ export class StatusStore {
             this.heating = data as StatusStore['heating'];
             this.pushesApplied += 1;
             this.changed();
+        } else if (name === 'chlorinator' && data && typeof data === 'object') {
+            this.chlorinator = data as ChlorinatorStatus;
+            this.pushesApplied += 1;
+            this.changed();
         } else if (name === 'tasks' && data && typeof data === 'object') {
             this.tasks = data as TasksState;
             this.pushesApplied += 1;
@@ -437,6 +445,9 @@ export class StatusStore {
             const heating = this.client.fetchHeating(token).catch(() => null);
             // and so are tasks
             const tasks = this.client.fetchTasks(token).catch(() => null);
+            const chlorinator = this.client.fetchChlorinator
+                ? this.client.fetchChlorinator(token).catch(() => this.chlorinator)
+                : Promise.resolve(null);
             // weather is extra detail too; a failed check keeps the last forecast and, like a
             // successful one, waits before asking again, so a server without weather isn't pestered
             const weather = Date.now() - this.weatherCheckedAt >= WEATHER_REFRESH_SECONDS * 1000
@@ -448,8 +459,10 @@ export class StatusStore {
             const readings = await this.client.fetchStatus(token);
             const fetchedHeating = await heating;
             const fetchedTasks = await tasks;
+            const fetchedChlorinator = await chlorinator;
             if (this.pushesApplied === pushesBefore) {
                 this.readings = readings;
+                this.chlorinator = fetchedChlorinator;
                 this.heating = fetchedHeating;
                 this.tasks = fetchedTasks;
             }

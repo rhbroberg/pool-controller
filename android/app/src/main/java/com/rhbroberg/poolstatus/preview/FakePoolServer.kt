@@ -24,6 +24,23 @@ object FakePoolServer {
         )
     )
 
+    @Volatile var chlorinator: Int? = 70
+    @Volatile var chlorinatorAvailable = true
+    @Volatile var chlorinatorFailure = false
+    val chlorinatorWrites: MutableList<Int> = java.util.Collections.synchronizedList(mutableListOf())
+    val superChlorinateWrites: MutableList<Boolean> = java.util.Collections.synchronizedList(mutableListOf())
+
+    fun resetChlorinator(initial: Int? = 70) {
+        chlorinator = initial
+        chlorinatorAvailable = true
+        chlorinatorFailure = false
+        chlorinatorWrites.clear()
+        superChlorinateWrites.clear()
+    }
+
+    private fun chlorinatorJson() =
+        """{"setpoint":$chlorinator,"minimum":0,"maximum":100,"step":5,"reachesController":true}"""
+
     fun token(name: String) = "token-$name"
 
     fun setTask(task: String, on: Boolean, ready: Instant? = null) {
@@ -98,6 +115,25 @@ object FakePoolServer {
         return when {
             path == "status" -> 200 to statusJson()
             path == "heating" -> 200 to heatingJson()
+            path == "chlorinator" && method == "GET" ->
+                if (chlorinatorAvailable) 200 to chlorinatorJson()
+                else 404 to """{"code":404,"message":"not found"}"""
+            path.startsWith("chlorinator/setpoint/") && method == "PUT" -> {
+                val percent = path.substringAfterLast('/').toIntOrNull()
+                if (role(nameFromToken(auth)) != "admin") {
+                    403 to """{"code":403,"message":"forbidden"}"""
+                } else if (percent == null || percent !in 0..100 || percent % 5 != 0) {
+                    400 to """{"code":400,"message":"invalid chlorinator setpoint"}"""
+                } else {
+                    chlorinatorWrites.add(percent)
+                    if (chlorinatorFailure) {
+                        503 to """{"code":503,"message":"panel silent"}"""
+                    } else {
+                        chlorinator = percent
+                        200 to chlorinatorJson()
+                    }
+                }
+            }
             path == "tasks" && method == "GET" -> 200 to tasksJson()
             path.startsWith("tasks/") && method == "PUT" -> {
                 val task = path.removePrefix("tasks/")
@@ -115,6 +151,7 @@ object FakePoolServer {
             path.startsWith("devices/") && method == "PUT" -> {
                 val parts = path.split("/")
                 devices[parts[1]] = parts[2] == "true"
+                if (parts[1] == "superchlorinate") superChlorinateWrites.add(parts[2] == "true")
                 200 to """{"state":${parts[2] == "true"}}"""
             }
             path.startsWith("water/mode/") -> {

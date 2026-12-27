@@ -138,6 +138,7 @@ class ClientAndStoreTests {
         server.enqueue(MockResponse().setBody("""{"minimum":65,"maximum":104,"setpointsReachController":true,"setpoints":{},"devices":{}}"""))
         server.enqueue(MockResponse().setBody("""{"configured":false,"stale":false}"""))
         server.enqueue(MockResponse().setBody("""{"pool":{"on":false},"spaPreheat":{"on":false},"spaParty":{"on":false}}"""))
+        server.enqueue(MockResponse().setBody("""{"setpoint":70,"minimum":0,"maximum":100,"step":5,"reachesController":true}"""))
         server.enqueue(MockResponse().setBody("""[{"name":"pool temp","category":"info","value":78,"timestamp":"2026-12-26T12:00:00.000Z"},{"name":"filter","category":"status","value":1,"timestamp":"2026-12-26T12:00:00.000Z"}]"""))
         statusStore.refresh()
         assertEquals(Connection.CONNECTED, statusStore.state.value.connection)

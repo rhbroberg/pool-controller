@@ -691,6 +691,66 @@ paths:
         - OAuth2:
             - control
       x-swagger-router-controller: Heating
+  /chlorinator:
+    get:
+      tags:
+        - Chlorinator
+      description: "the pool chlorinator's output setpoint, 0–100% in 5% increments.
+        On a live panel the server reads Settings → Pool Chlorinator at startup.
+        This returns the cached value, which is null until the controller has been read."
+      operationId: getChlorinator
+      responses:
+        "200":
+          description: the chlorinator setpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chlorinator"
+      security:
+        - OAuth2:
+            - account
+      x-swagger-router-controller: Chlorinator
+  "/chlorinator/setpoint/{percent}":
+    put:
+      tags:
+        - Chlorinator
+      description: "sets the pool chlorinator's output. Only administrators can change it.
+        On a live AquaLogic this opens Settings, finds Pool Chlorinator, adjusts with +/−,
+        and locks the value in."
+      operationId: setChlorinator
+      parameters:
+        - name: percent
+          in: path
+          required: true
+          description: the chlorinator output in percent, in steps of 5
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+            multipleOf: 5
+      responses:
+        "200":
+          description: the chlorinator setpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chlorinator"
+        "400":
+          description: not a chlorinator setpoint the controller has
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        "403":
+          description: only an administrator can change the chlorinator setpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: Chlorinator
   /tasks:
     get:
       tags:
@@ -3092,6 +3152,21 @@ components:
           nullable: true
           description: when the spa should be at its setpoint; absent, null or a time it
             can't make starts the preheat now
+    Chlorinator:
+      type: object
+      properties:
+        setpoint:
+          type: integer
+          nullable: true
+          description: output in percent, or null until read from the controller
+        minimum:
+          type: integer
+        maximum:
+          type: integer
+        step:
+          type: integer
+        reachesController:
+          type: boolean
     Tasks:
       type: object
       properties:

@@ -345,7 +345,7 @@ export interface MenuSetpointStore {
  * HeatingService-compatible store: get() is cached; set() drives the Settings menu.
  * Call refresh() once the panel is live so estimates start from controller values.
  **/
-export const createSetpointStore = (port: PanelPort, defaultF = 80): MenuSetpointStore => {
+export const createSetpointStore = (port: PanelPort, defaultF = 80, chlorinator?: MenuChlorinatorStore): MenuSetpointStore => {
     const cache = {} as Record<WaterBody, Record<HeatDevice, number>>;
     BODIES.forEach((body) => {
         cache[body] = {} as Record<HeatDevice, number>;
@@ -374,12 +374,21 @@ export const createSetpointStore = (port: PanelPort, defaultF = 80): MenuSetpoin
             exclusive('refresh', async () => {
                 const found = {} as Record<WaterBody, Record<HeatDevice, SetpointValue>>;
                 try {
-                    for (const body of BODIES) {
-                        found[body] = {} as Record<HeatDevice, SetpointValue>;
-                        for (const device of DEVICES) {
-                            const value = await readSetpointOnce(port, body, device);
-                            found[body][device] = value;
-                            remember(body, device, value);
+                    try {
+                        for (const body of BODIES) {
+                            found[body] = {} as Record<HeatDevice, SetpointValue>;
+                            for (const device of DEVICES) {
+                                const value = await readSetpointOnce(port, body, device);
+                                found[body][device] = value;
+                                remember(body, device, value);
+                            }
+                        }
+                    } finally {
+                        // Pool Chlorinator follows the temperatures in Settings, so read it in the same visit
+                        if (chlorinator) {
+                            await chlorinator.readInPlace().catch((e: any) => {
+                                logger.warn(`could not read Pool Chlorinator from Settings: ${e && e.message ? e.message : e}`);
+                            });
                         }
                     }
                     return found;
@@ -387,5 +396,146 @@ export const createSetpointStore = (port: PanelPort, defaultF = 80): MenuSetpoin
                     await leaveToDefaultMenu(port);
                 }
             })
+    };
+};
+
+export const isChlorinatorSetpoint = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100 && value % 5 === 0;
+
+/** the percentage on Settings → Pool Chlorinator; other screens (Super Chlorinate) don't match */
+export const chlorinatorOnScreen = (display: PanelDisplay): number | undefined => {
+    const [title, line] = norm(display);
+    if ((title || '').toLowerCase() !== 'pool chlorinator') {
+        return undefined;
+    }
+    const match = (line || '').match(/^(\d{1,3})\s*%$/);
+    if (!match) {
+        return undefined;
+    }
+    const value = Number(match[1]);
+    return value >= 0 && value <= 100 ? value : undefined;
+};
+
+// Settings: MENU until Settings, then RIGHT ×8 → Pool Chlorinator (after Super Chlorinate)
+const openChlorinatorScreen = async (port: PanelPort): Promise<number> => {
+    let display = await readDisplay(port);
+    let value = chlorinatorOnScreen(display);
+    if (value !== undefined) {
+        return value;
+    }
+    for (let i = 0; !isSettingsTitle(display); i++) {
+        if (i >= MENU_ATTEMPTS) {
+            throw new Error(`could not reach the Settings Menu (at ${norm(display).join('|')})`);
+        }
+        await pressAndSettle(port, 'menu');
+        display = await readDisplay(port);
+    }
+    for (let i = 0; i < ITEM_ATTEMPTS; i++) {
+        await pressAndSettle(port, 'right');
+        display = await readDisplay(port);
+        value = chlorinatorOnScreen(display);
+        if (value !== undefined) {
+            return value;
+        }
+        if (isSettingsTitle(display)) {
+            throw new Error('Settings has no "Pool Chlorinator" item');
+        }
+    }
+    throw new Error('could not find "Pool Chlorinator" in Settings');
+};
+
+export const readChlorinator = (port: PanelPort): Promise<number> =>
+    exclusive('read chlorinator', async () => {
+        try {
+            const value = await openChlorinatorScreen(port);
+            logger.info(`setpoint menu: Pool Chlorinator is ${value}%`);
+            return value;
+        } finally {
+            await leaveToDefaultMenu(port);
+        }
+    });
+
+export const writeChlorinator = (port: PanelPort, percent: number): Promise<number> =>
+    exclusive('write chlorinator', async () => {
+        if (!isChlorinatorSetpoint(percent)) {
+            throw new Error('the chlorinator setpoint must be from 0 to 100% in 5% increments');
+        }
+        try {
+            let current = await openChlorinatorScreen(port);
+            let missed = 0;
+            for (let n = 0; n < ADJUST_ATTEMPTS && current !== percent; n++) {
+                // check the row again before every +/−: the row before it is Super Chlorinate
+                const before = chlorinatorOnScreen(await readDisplay(port));
+                if (before === undefined) {
+                    throw new Error(`left the Pool Chlorinator row while adjusting (at ${norm(await readDisplay(port)).join('|')})`);
+                }
+                current = before;
+                if (current === percent) {
+                    break;
+                }
+                await pressAndSettle(port, current < percent ? 'plus' : 'minus', Math.min(1200, settleFor(port)));
+                const display = await readDisplay(port);
+                const after = chlorinatorOnScreen(display);
+                if (after === undefined) {
+                    throw new Error(`left the Pool Chlorinator row while adjusting (at ${norm(display).join('|')})`);
+                }
+                missed = after === current ? missed + 1 : 0;
+                current = after;
+                if (missed >= 3) {
+                    break;
+                }
+            }
+            if (current !== percent) {
+                throw new Error(`wanted ${percent}% on Pool Chlorinator but the panel shows ${current}%`);
+            }
+            await pressAndSettle(port, 'right');
+            if (chlorinatorOnScreen(await readDisplay(port)) !== undefined) {
+                throw new Error('the controller did not leave Pool Chlorinator to save the value');
+            }
+            logger.info(`setpoint menu: Pool Chlorinator set to ${percent}%`);
+            return percent;
+        } finally {
+            await leaveToDefaultMenu(port);
+        }
+    });
+
+export interface MenuChlorinatorStore {
+    reachesController: true;
+    get: () => number | null;
+    set: (percent: number) => Promise<number>;
+    refresh: () => Promise<number>;
+    clear: () => void;
+    /** reads the chlorinator during the temperature refresh, without leaving Settings */
+    readInPlace: () => Promise<void>;
+}
+
+export const createChlorinatorStore = (port: PanelPort): MenuChlorinatorStore => {
+    let cached: number | null = null;
+    return {
+        reachesController: true,
+        get: () => cached,
+        set: async (percent) => {
+            try {
+                cached = await writeChlorinator(port, percent);
+                return cached;
+            } catch (e) {
+                // a failed write may have changed the panel; don't report a value that may be stale
+                if (isChlorinatorSetpoint(percent)) {
+                    cached = null;
+                }
+                throw e;
+            }
+        },
+        refresh: async () => {
+            cached = await readChlorinator(port);
+            return cached;
+        },
+        clear: () => {
+            cached = null;
+        },
+        readInPlace: async () => {
+            cached = await openChlorinatorScreen(port);
+            logger.info(`setpoint menu: Pool Chlorinator is ${cached}%`);
+        }
     };
 };

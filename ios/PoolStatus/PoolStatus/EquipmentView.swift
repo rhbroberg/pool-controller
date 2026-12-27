@@ -10,6 +10,7 @@ struct EquipmentView: View {
     /// The heater or heat pump whose setpoints are open.
     @State private var setpointDevice: HeatingDevice?
     @State private var showingEstimate = false
+    @State private var showingChlorinator = false
 
     var body: some View {
         ScrollView {
@@ -49,7 +50,7 @@ struct EquipmentView: View {
                     ControlSection(title: EquipmentControl.Area.features.title) {
                         equipmentGrid(.features)
                         DashboardLink(route: .saltHistory, systemImage: "circle.hexagongrid.fill", title: String(localized: "Salt"),
-                                      subtitle: String(localized: "The chlorinator’s salt over time"),
+                                      subtitle: saltSubtitle,
                                       value: store.measurement(named: .salt).value)
                     }
                 }
@@ -83,9 +84,22 @@ struct EquipmentView: View {
         .sheet(item: $setpointDevice) { device in
             SetpointView(device: device)
         }
+        .sheet(isPresented: $showingChlorinator) {
+            ChlorinatorView()
+        }
         .sheet(isPresented: $showingEstimate) {
             HeatingEstimateView()
         }
+    }
+
+    private var saltSubtitle: String {
+        guard store.chlorinator != nil else {
+            return String(localized: "The chlorinator’s salt over time")
+        }
+        if let value = ChlorinatorSaves.shared.value(store: store) {
+            return String(localized: "Chlorinator target \(value)%")
+        }
+        return String(localized: "Chlorinator target unknown")
     }
 
     private var circulation: Bool? {
@@ -101,6 +115,7 @@ struct EquipmentView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             ForEach(EquipmentControl.controls(in: area)) { control in
                 let device = HeatingDevice(controlName: control.name)
+                let isChlorinator = control.name == .superchlorinate && store.chlorinator != nil
                 EquipmentTile(control: control,
                               isOn: store.isOn(control),
                               pending: store.pendingState(control.name),
@@ -108,7 +123,12 @@ struct EquipmentView: View {
                               isLocked: !store.auth.canControl,
                               circulating: circulation,
                               action: { request(control) },
-                              showSetpoints: device != nil && store.heating != nil ? { setpointDevice = device } : nil)
+                              showSetpoints: isChlorinator ? { showingChlorinator = true }
+                                  : device != nil && store.heating != nil ? { setpointDevice = device } : nil,
+                              chlorinator: isChlorinator
+                                  ? ChlorinatorTileValue(percent: ChlorinatorSaves.shared.value(store: store),
+                                                         saving: ChlorinatorSaves.shared.pending(store: store) != nil)
+                                  : nil)
             }
         }
     }
@@ -240,6 +260,11 @@ fileprivate struct WaterFlowControl: View {
     }
 }
 
+fileprivate struct ChlorinatorTileValue {
+    let percent: Int?
+    let saving: Bool
+}
+
 /// One piece of equipment: outlined in its colour while the controller reports it on, and filled
 /// while it's running. For the heater and heat pump those differ: on is enabled, running is
 /// producing heat, and a thermometer opens their setpoints.
@@ -257,6 +282,7 @@ fileprivate struct EquipmentTile: View {
     let action: () -> Void
     /// Opens the setpoints, for the heater and heat pump.
     let showSetpoints: (() -> Void)?
+    var chlorinator: ChlorinatorTileValue? = nil
 
     // icons differ in size; a fixed frame keeps the names lined up
     @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 26
@@ -312,6 +338,9 @@ fileprivate struct EquipmentTile: View {
             parts.append(body == .pool ? String(localized: "pool setpoint \(targetSetpoint) degrees")
                                        : String(localized: "spa setpoint \(targetSetpoint) degrees"))
         }
+        if let percent = chlorinator?.percent {
+            parts.append(String(localized: "chlorinator target \(percent) percent"))
+        }
         if isLocked {
             parts.append(String(localized: "locked"))
         }
@@ -331,6 +360,7 @@ fileprivate struct EquipmentTile: View {
                         Text(control.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
+                            .lineLimit(chlorinator == nil ? 1 : 2)
                         Text(stateText)
                             .font(.caption.weight(isOn ? .semibold : .regular))
                             .foregroundStyle(.secondary)
@@ -362,6 +392,20 @@ fileprivate struct EquipmentTile: View {
             if let showSetpoints {
                 Button(action: showSetpoints) {
                     VStack(spacing: 0) {
+                        if let chlorinator {
+                            if chlorinator.saving {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: "drop")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            Text(chlorinator.percent.map { "\($0)%" } ?? "—")
+                                .font(.caption2.weight(.bold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        } else {
                         Image(systemName: "thermometer.medium")
                             .font(targetSetpoint == nil ? .subheadline.weight(.semibold) : .caption2.weight(.semibold))
                         if let targetSetpoint {
@@ -371,6 +415,7 @@ fileprivate struct EquipmentTile: View {
                                 .lineLimit(1)
                                 .fixedSize()
                         }
+                        }
                     }
                     .foregroundStyle(isOn ? control.tint.color : Color.secondary)
                     .frame(width: setpointSize, height: setpointSize)
@@ -379,7 +424,8 @@ fileprivate struct EquipmentTile: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(TileButtonStyle())
-                .accessibilityLabel("\(control.title) Setpoints")
+                .accessibilityLabel(chlorinator == nil ? Text("\(control.title) Setpoints") : Text("Chlorinator Setpoint"))
+                .accessibilityValue(chlorinator?.percent.map { "\($0)%" } ?? "")
             }
         }
         .background(isRunning ? control.tint.color.opacity(0.16) : Color(.secondarySystemGroupedBackground),

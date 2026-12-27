@@ -1,6 +1,7 @@
 // Thin client for the pool REST API and its socket.io live events.
 
 import { io, type Socket } from 'socket.io-client';
+import type { ChlorinatorState } from './chlorinator.js';
 
 export type Reading = {
     name: string;
@@ -33,6 +34,7 @@ export type PoolClientOptions = {
 export type LiveHandlers = {
     onReadings?: (readings: Reading[]) => void;
     onTasks?: (tasks: TasksState) => void;
+    onChlorinator?: (chlorinator: ChlorinatorState) => void;
     onDisconnect?: () => void;
     onConnect?: () => void;
 };
@@ -135,6 +137,27 @@ export class PoolClient {
         }
     }
 
+    /** null from an older pool server without chlorinator setpoints */
+    async getChlorinator(): Promise<ChlorinatorState | null> {
+        const result = await this.request('GET', '/chlorinator');
+        if (result.status === 404) {
+            return null;
+        }
+        if (result.status !== 200) {
+            throw new Error(`GET /chlorinator failed (${result.status}): ${result.text}`);
+        }
+        return result.body as ChlorinatorState;
+    }
+
+    async setChlorinator(percent: number): Promise<ChlorinatorState> {
+        await this.ensureAuth();
+        const result = await this.request('PUT', `/chlorinator/setpoint/${percent}`);
+        if (result.status !== 200) {
+            throw new Error(`PUT /chlorinator/setpoint/${percent} failed (${result.status}): ${result.text}`);
+        }
+        return result.body as ChlorinatorState;
+    }
+
     /** socket.io live updates; returns a disconnect function */
     connectLive(handlers: LiveHandlers): () => void {
         if (this.socket) {
@@ -153,6 +176,11 @@ export class PoolClient {
         socket.on('tasks', (payload: TasksState) => {
             if (payload) {
                 handlers.onTasks?.(payload);
+            }
+        });
+        socket.on('chlorinator', (payload: ChlorinatorState) => {
+            if (payload) {
+                handlers.onChlorinator?.(payload);
             }
         });
         return () => {
