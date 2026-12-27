@@ -5,6 +5,7 @@ import { catalog, type BridgeCatalog, type OnOffKind, type PlugEndpoint } from '
 import type { PoolClient, Reading, TasksState } from './pool-client.js';
 import { readyAtFor, type ReadyAtPolicy, type SpaPreheatKind } from './readyAt.js';
 import { fahrenheitToMatter } from './temperature.js';
+import type { ChlorinatorSync } from './chlorinator.js';
 
 export type ReadingMap = Map<string, number | boolean | string>;
 
@@ -15,6 +16,7 @@ export type BridgeSnapshot = {
 
 export type SyncOptions = {
     client: PoolClient;
+    chlorinator?: ChlorinatorSync;
     policy: ReadyAtPolicy;
     endpoints?: BridgeCatalog;
     now?: () => Date;
@@ -99,6 +101,7 @@ export function snapshotFrom(
 
 export class PoolBridgeSync {
     readonly endpoints: BridgeCatalog;
+    readonly chlorinator?: ChlorinatorSync;
     private readonly client: PoolClient;
     private readonly policy: ReadyAtPolicy;
     private readonly now: () => Date;
@@ -107,6 +110,7 @@ export class PoolBridgeSync {
 
     constructor(options: SyncOptions) {
         this.client = options.client;
+        this.chlorinator = options.chlorinator;
         this.policy = options.policy;
         this.endpoints = options.endpoints ?? catalog();
         this.now = options.now ?? (() => new Date());
@@ -125,7 +129,11 @@ export class PoolBridgeSync {
     }
 
     async refresh(): Promise<BridgeSnapshot> {
-        const [status, tasks] = await Promise.all([this.client.getStatus(), this.client.getTasks()]);
+        const [status, tasks] = await Promise.all([
+            this.client.getStatus(),
+            this.client.getTasks(),
+            this.chlorinator?.pending ? Promise.resolve() : this.chlorinator?.refresh()
+        ]);
         this.readings = readingsToMap(status);
         this.tasks = tasks;
         return this.state;

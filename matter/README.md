@@ -14,6 +14,12 @@ by …” stays in the pool service; Matter only triggers it.
 | Spa Party | `PUT /tasks/spaParty` |
 | Filter, Spa Filter, Heater, Heat Pump, Lights, Yard Lights, Blower | `PUT /devices/…` |
 | Pool / Spa / Air Temperature | `GET /status` readings |
+| Pool Chlorinator (dimmable plug) | `GET /chlorinator`, `PUT /chlorinator/setpoint/{percent}` |
+
+The Pool Chlorinator level is rounded to 5% increments; turning it off sets 0%, and turning it
+on restores the last nonzero output. Nearby Matter changes are combined so the controller
+receives only the final value. Changing the Pool Chlorinator requires the bridge to use an
+administrator account.
 
 Spa Preheat On uses `POOL_MATTER_SPA_READY_HOUR` when set (next local occurrence of that
 hour as `readyAt`); otherwise it starts immediately. The +2h/+4h endpoints always pass a

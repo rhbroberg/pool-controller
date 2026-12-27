@@ -5,6 +5,7 @@ import { startBridge } from './bridge.js';
 import { loadConfig } from './config.js';
 import { PoolClient } from './pool-client.js';
 import { PoolBridgeSync } from './sync.js';
+import { ChlorinatorSync } from './chlorinator.js';
 
 const POLL_MS = 60_000;
 
@@ -20,8 +21,10 @@ async function main() {
     await client.ensureAuth();
     console.log(`authenticated to ${config.apiUrl}${config.apiBase}`);
 
+    const chlorinator = new ChlorinatorSync(client);
     const sync = new PoolBridgeSync({
         client,
+        chlorinator,
         policy: {
             hour: config.spaReadyHour,
             minute: config.spaReadyMinute,
@@ -51,6 +54,10 @@ async function main() {
             sync.applyTasks(tasks);
             void push();
         },
+        onChlorinator: (state) => {
+            chlorinator.apply(state);
+            void push();
+        },
         onConnect: () => console.log('live updates connected'),
         onDisconnect: () => console.warn('live updates disconnected; polling continues')
     });
@@ -67,6 +74,7 @@ async function main() {
         console.log(`shutting down on ${signal}`);
         clearInterval(poll);
         disconnectLive();
+        await chlorinator.close();
         await bridge.stop();
         process.exit(0);
     };

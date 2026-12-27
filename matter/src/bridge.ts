@@ -6,7 +6,9 @@ import { BridgedDeviceBasicInformationServer } from '@matter/main/behaviors/brid
 import { OnOffLightDevice } from '@matter/main/devices/on-off-light';
 import { OnOffPlugInUnitDevice } from '@matter/main/devices/on-off-plug-in-unit';
 import { TemperatureSensorDevice } from '@matter/main/devices/temperature-sensor';
+import { DimmablePlugInUnitDevice } from '@matter/main/devices/dimmable-plug-in-unit';
 import { AggregatorEndpoint } from '@matter/main/endpoints/aggregator';
+import { CHLORINATOR_ENDPOINT, matterToPercent, percentToMatter } from './chlorinator.js';
 
 import type { BridgeConfig } from './config.js';
 import type { BridgeSnapshot, PoolBridgeSync } from './sync.js';
@@ -133,7 +135,79 @@ export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync): P
         tempEndpoints.set(sensor.id, asTemp(endpoint));
     }
 
+    let applyChlorinator: (() => Promise<void>) | undefined;
+    const chlorinator = sync.chlorinator;
+    if (chlorinator?.supported) {
+        const initial = percentToMatter(chlorinator.value);
+        const endpoint = new Endpoint(DimmablePlugInUnitDevice.with(BridgedDeviceBasicInformationServer), {
+            id: CHLORINATOR_ENDPOINT.id,
+            bridgedDeviceBasicInformation: bridgedInfo(CHLORINATOR_ENDPOINT.id, CHLORINATOR_ENDPOINT.label, config.uniqueId),
+            onOff: { onOff: initial.on },
+            levelControl: { currentLevel: initial.level }
+        });
+        await aggregator.add(endpoint);
+
+        type ChlorinatorEndpoint = {
+            state: { onOff: { onOff: boolean }; levelControl: { currentLevel: number | null } };
+            set: (patch: { onOff?: { onOff: boolean }; levelControl?: { currentLevel: number } }) => Promise<void>;
+            events: {
+                onOff: BridgedOnOff['events']['onOff'];
+                levelControl: {
+                    currentLevel$Changed: {
+                        on: (listener: (value: number | null, old: number | null, context: { offline?: boolean }) => void) => void;
+                    };
+                };
+            };
+        };
+        const device = endpoint as unknown as ChlorinatorEndpoint;
+
+        applyChlorinator = async () => {
+            if (chlorinator.pending) {
+                return;
+            }
+            const level = device.state.levelControl.currentLevel ?? 127;
+            const wanted = percentToMatter(chlorinator.value, level);
+            if (device.state.onOff.onOff !== wanted.on) {
+                await device.set({ onOff: { onOff: wanted.on } });
+            }
+            if (device.state.levelControl.currentLevel !== wanted.level) {
+                await device.set({ levelControl: { currentLevel: wanted.level } });
+            }
+        };
+
+        device.events.onOff.onOff$Changed.on((on, _old, context) => {
+            if (context.offline) {
+                return;
+            }
+            if (!on) {
+                chlorinator.request(0);
+                return;
+            }
+            const restored = chlorinator.restoreValue();
+            if (restored !== undefined) {
+                chlorinator.request(restored);
+            } else {
+                console.warn(`Matter ${CHLORINATOR_ENDPOINT.id}: no previous output to restore; choose a level`);
+                void device.set({ onOff: { onOff: false } });
+            }
+        });
+
+        device.events.levelControl.currentLevel$Changed.on((level, _old, context) => {
+            if (context.offline || level === null || !device.state.onOff.onOff) {
+                return;
+            }
+            chlorinator.request(matterToPercent(level));
+        });
+
+        chlorinator.onSettled = () => {
+            void applyChlorinator?.().catch((error: unknown) => {
+                console.warn(`could not push Matter chlorinator state: ${error instanceof Error ? error.message : String(error)}`);
+            });
+        };
+    }
+
     const applySnapshot = async (snapshot: BridgeSnapshot) => {
+        await applyChlorinator?.();
         for (const [id, on] of Object.entries(snapshot.onOff)) {
             const endpoint = onOffEndpoints.get(id);
             if (!endpoint) {
