@@ -103,6 +103,8 @@ public nonisolated enum LiveUpdate: Sendable {
     case readings([StatusReading])
     /// The same as `GET /heating` answers.
     case heating(HeatingStatus)
+    /// The same as `GET /chlorinator` answers.
+    case chlorinator(ChlorinatorStatus)
     /// The same as `GET /tasks` answers.
     case tasks(TaskStatus)
     /// One event-log row as `GET /events` returns it, saved just now.
@@ -121,6 +123,11 @@ public nonisolated enum LiveUpdate: Sendable {
                 return nil
             }
             self = .heating(heating)
+        case "chlorinator":
+            guard let chlorinator = try? StatusClient.decoder.decode(ChlorinatorStatus.self, from: payload) else {
+                return nil
+            }
+            self = .chlorinator(chlorinator)
         case "tasks":
             guard let tasks = try? StatusClient.decoder.decode(TaskStatus.self, from: payload) else {
                 return nil

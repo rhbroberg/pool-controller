@@ -99,6 +99,14 @@ public nonisolated struct StatusClient: Sendable {
         try await send(.get, "heating")
     }
 
+    public func fetchChlorinator() async throws -> ChlorinatorStatus {
+        try await send(.get, "chlorinator")
+    }
+
+    public func setChlorinator(_ percent: Int, token: String) async throws -> ChlorinatorStatus {
+        try await send(.put, "chlorinator/setpoint/\(percent)", token: token, timeout: 150)
+    }
+
     public func fetchWeather() async throws -> WeatherReport {
         try await send(.get, "weather")
     }
