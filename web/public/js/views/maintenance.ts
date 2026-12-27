@@ -336,6 +336,10 @@ export const mountMaintenance = (root: any, app: any) => {
                         : null,
                     settingsError ? formSection({}, h('div', { class: 'warning-line' }, icon('warning'), settingsError)) : null,
                     store.isAdmin
+                        ? formSection({ footer: 'Search the server’s log, follow new entries, and control log rotation.' },
+                            linkRow('Server Logs', '#/maintenance/logs'))
+                        : null,
+                    store.isAdmin
                         ? formSection({ footer: 'Reads stored history again with the server’s current decoding, as after a fix to how it reads the controller.' },
                             linkRow('Reprocess History', '#/maintenance/reprocess'))
                         : null,
