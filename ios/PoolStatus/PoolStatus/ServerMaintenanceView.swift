@@ -106,6 +106,14 @@ struct ServerMaintenanceView: View {
 
             if store.auth.isAdmin {
                 Section {
+                    NavigationLink("Database Backups") {
+                        DatabaseBackupsView()
+                    }
+                } footer: {
+                    Text("Back up and restore the database, and choose the backup schedule.")
+                }
+
+                Section {
                     NavigationLink("Server Logs") {
                         ServerLogsView()
                     }
