@@ -173,6 +173,70 @@ private nonisolated enum PreviewServerLogs {
     }
 }
 
+private nonisolated enum PreviewDatabaseBackups {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var scheduled = true
+    nonisolated(unsafe) private static var time = "04:00"
+    nonisolated(unsafe) private static var keep = 14
+    nonisolated(unsafe) private static var sequence = 2
+    nonisolated(unsafe) private static var backups: [[String: Any]] = [entry(2), entry(1)]
+
+    private static func entry(_ number: Int) -> [String: Any] {
+        let day = String(format: "%02d", 20 + min(number, 9))
+        let suffix = String(format: "%08x", number)
+        return [
+            "id": "pool-backup-202612\(day)T090000000Z-manual-\(suffix).ndjson.gz",
+            "createdAt": "2026-12-\(day)T09:00:00.000Z",
+            "kind": number == 2 ? "scheduled" : "manual",
+            "sizeBytes": 2048 * number
+        ]
+    }
+
+    static func reply(method: String, path: String, sent: Data?) -> (Int, String) {
+        lock.withLock {
+            func json(_ value: [String: Any], _ status: Int = 200) -> (Int, String) {
+                let data = (try? JSONSerialization.data(withJSONObject: value)) ?? Data()
+                return (status, String(decoding: data, as: UTF8.self))
+            }
+            let fields = sent.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+            func status() -> (Int, String) {
+                json([
+                    "settings": ["scheduled": scheduled, "time": time, "keep": keep,
+                                 "timeZone": "America/New_York", "minimumKeep": 1, "maximumKeep": 365],
+                    "nextRunAt": scheduled ? "2026-12-28T09:00:00.000Z" as Any : NSNull(),
+                    "running": NSNull(), "lastError": NSNull(), "backups": backups
+                ])
+            }
+            switch (method, path) {
+            case ("GET", "maintenance/backups"):
+                return status()
+            case ("POST", "maintenance/backups"):
+                sequence += 1
+                let created = entry(sequence)
+                backups.insert(created, at: 0)
+                let removed = backups.dropFirst(keep).compactMap { $0["id"] as? String }
+                backups = Array(backups.prefix(keep))
+                return json(["backup": created, "removed": removed])
+            case ("PUT", "maintenance/backups/settings"):
+                scheduled = fields["scheduled"] as? Bool ?? scheduled
+                time = fields["time"] as? String ?? time
+                keep = fields["keep"] as? Int ?? keep
+                backups = Array(backups.prefix(keep))
+                return status()
+            case ("POST", "maintenance/backups/restore"):
+                return json(["restored": fields["id"] as? String ?? "", "signInRequired": false])
+            case ("POST", "maintenance/backups/upload"):
+                return json(["restored": "uploaded backup", "signInRequired": false])
+            default:
+                if path.hasSuffix("/download") {
+                    return (200, "preview backup")
+                }
+                return json(["message": "not found"], 404)
+            }
+        }
+    }
+}
+
 /// The pretend server's accounts: an admin, a guest yet to use its link, an operator, and an
 /// archived guest; adding a guest or deleting the archived ones changes them.
 private nonisolated enum PreviewAccounts {
@@ -270,6 +334,13 @@ private nonisolated final class PreviewURLProtocol: URLProtocol, @unchecked Send
 
     private static func reply(method: String, path: String, query: [URLQueryItem], token: String?,
                               sent: Data?) -> (Int, String) {
+        if path == "maintenance/backups" || path.hasPrefix("maintenance/backups/") {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-uiTestViewer") || args.contains("-uiTestOperator") {
+                return (403, #"{"message":"only an administrator can manage database backups"}"#)
+            }
+            return PreviewDatabaseBackups.reply(method: method, path: path, sent: sent)
+        }
         if path == "maintenance/logs" || path == "maintenance/logs/rotation" {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-uiTestViewer") || args.contains("-uiTestOperator") {

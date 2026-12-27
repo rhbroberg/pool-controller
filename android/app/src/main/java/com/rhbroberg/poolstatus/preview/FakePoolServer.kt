@@ -88,6 +88,14 @@ object FakePoolServer {
             } else {
                 FakeServerLogs.respond(method, path, url = request.url, body = body)
             }
+        } else if (path == "maintenance/backups" || path.startsWith("maintenance/backups/")) {
+            if (auth.isNullOrEmpty() || auth == EXPIRED) {
+                401 to """{"message":"sign in to do that"}"""
+            } else if (role(nameFromToken(auth)) != "admin") {
+                403 to """{"message":"only an administrator can manage database backups"}"""
+            } else {
+                FakeDatabaseBackups.respond(method, path, body)
+            }
         } else {
             respond(method, path, request.url.query, auth, body)
         }

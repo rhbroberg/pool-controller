@@ -434,6 +434,82 @@ public nonisolated struct StatusClient: Sendable {
         let maxFiles: Int
     }
 
+    // MARK: Database backups
+
+    public func fetchDatabaseBackups(token: String) async throws -> DatabaseBackupStatus {
+        try await send(.get, "maintenance/backups", token: token)
+    }
+
+    public func createDatabaseBackup(token: String) async throws -> DatabaseBackupCreated {
+        try await send(.post, "maintenance/backups", token: token, timeout: 180)
+    }
+
+    public func updateDatabaseBackupSettings(scheduled: Bool, time: String, keep: Int, token: String) async throws -> DatabaseBackupStatus {
+        try await send(.put, "maintenance/backups/settings", token: token,
+                       body: DatabaseBackupChange(scheduled: scheduled, time: time, keep: keep))
+    }
+
+    public func restoreDatabaseBackup(id: String, token: String) async throws -> DatabaseRestoreResult {
+        try await send(.post, "maintenance/backups/restore", token: token,
+                       body: DatabaseRestoreRequest(id: id), timeout: 180)
+    }
+
+    public func restoreUploadedDatabaseBackup(file: URL, token: String) async throws -> DatabaseRestoreResult {
+        var request = URLRequest(url: try url(for: "maintenance/backups/upload"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 180
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(token, forHTTPHeaderField: "x-auth")
+        let (data, response) = try await session.upload(for: request, fromFile: file)
+        try Self.checkBackupResponse(data, response)
+        return try Self.decoder.decode(DatabaseRestoreResult.self, from: data)
+    }
+
+    /// Downloads a backup into a temporary file that can be saved or shared.
+    public func downloadDatabaseBackup(id: String, token: String) async throws -> URL {
+        var request = URLRequest(url: try url(for: "maintenance/backups/\(Self.pathComponent(id))/download"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 180
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue(token, forHTTPHeaderField: "x-auth")
+        let (temporary, response) = try await session.download(for: request)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(status) {
+            let data = (try? Data(contentsOf: temporary)) ?? Data()
+            try Self.checkBackupResponse(data, response)
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent((id as NSString).lastPathComponent)
+        try FileManager.default.moveItem(at: temporary, to: destination)
+        return destination
+    }
+
+    private static func checkBackupResponse(_ data: Data, _ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw StatusClientError.badResponse
+        }
+        let message = (try? JSONDecoder().decode(ServerMessage.self, from: data))?.message
+        switch http.statusCode {
+        case 200..<300: return
+        case 401: throw StatusClientError.unauthorized(message: message)
+        default: throw StatusClientError.server(code: http.statusCode, message: message)
+        }
+    }
+
+    private struct DatabaseBackupChange: Encodable {
+        let scheduled: Bool
+        let time: String
+        let keep: Int
+    }
+
+    private struct DatabaseRestoreRequest: Encodable {
+        let id: String
+    }
+
     // MARK: Heating estimates
 
     /// The model every estimate comes from, and where a scan starts by default.

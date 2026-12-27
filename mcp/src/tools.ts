@@ -207,6 +207,44 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
         return client.get('/maintenance/logs/rotation');
     }));
 
+    const backupAdmin = async () => {
+        const account = await client.get('/users/me');
+        if (!account || typeof account !== 'object' || Array.isArray(account) || account.role !== 'admin') {
+            throw new Error('only an administrator can manage database backups');
+        }
+    };
+    const backupId = z.string().regex(/^pool-backup-\d{8}T\d{9}Z-(manual|scheduled)-[a-f0-9]{8}\.ndjson\.gz$/)
+        .describe('backup identifier from get_database_backups');
+    const backupTransferLimit = 4 * 1024 * 1024;
+
+    server.registerTool('get_database_backups', {
+        title: 'Get database backups',
+        description: 'Maintenance: lists database backups on the server, the daily backup schedule and retention. Requires an administrator account.',
+        annotations: readOnly
+    }, async () => runTool(async () => {
+        await backupAdmin();
+        return client.get('/maintenance/backups');
+    }));
+
+    server.registerTool('download_database_backup', {
+        title: 'Download database backup',
+        description: 'Maintenance: downloads a database backup as base64, up to 4 MB. Larger backups are available through the REST download endpoint. The backup contains account information. Requires an administrator account.',
+        inputSchema: z.object({ id: backupId }),
+        annotations: readOnly
+    }, async ({ id }) => runTool(async () => {
+        await backupAdmin();
+        const status: any = await client.get('/maintenance/backups');
+        const found = status?.backups?.find((backup: any) => backup.id === id);
+        if (!found) {
+            throw new Error('there is no such database backup');
+        }
+        if (found.sizeBytes > backupTransferLimit) {
+            throw new Error('this backup is larger than 4 MB; download it through the REST API or a maintenance screen');
+        }
+        const data = await client.transferBackup('GET', `/maintenance/backups/${encodeURIComponent(id)}/download`);
+        return { id, sizeBytes: data.length, contentBase64: data.toString('base64') };
+    }));
+
     server.registerTool('get_panel_display', {
         title: 'Get panel display',
         description: 'The most recent text shown on the AquaLogic panel.',
@@ -394,6 +432,91 @@ export function registerTools(server: McpServer, runtime: ToolRuntime): void {
                 throw new Error('give maxSizeMB or maxFiles to change');
             }
             return client.put('/maintenance/logs/rotation', body);
+        });
+    });
+
+    server.registerTool('create_database_backup', {
+        title: 'Back up database now',
+        description: 'Maintenance: creates a database backup now and deletes the oldest backups beyond the retention count. Requires an administrator account and confirm: true.',
+        inputSchema: z.object({
+            confirm: z.literal(true).describe('must be true; confirms creating a backup and applying retention')
+        }),
+        annotations: { ...writeHint, idempotentHint: false }
+    }, async ({ confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to create a database backup');
+        }
+        return runTool(async () => {
+            await backupAdmin();
+            return client.json('POST', '/maintenance/backups');
+        });
+    });
+
+    server.registerTool('set_database_backup_settings', {
+        title: 'Set database backup schedule and retention',
+        description: 'Maintenance: change the daily backup schedule, in the server’s local time zone, and the number of backups to keep. Reducing retention deletes older backups. Requires an administrator account and confirm: true.',
+        inputSchema: z.object({
+            scheduled: z.boolean().optional().describe('whether to back up every day'),
+            time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('daily local time, HH:mm; default 04:00'),
+            keep: z.number().int().min(1).max(365).optional().describe('number of backups to keep; default 14'),
+            confirm: z.literal(true).describe('must be true; confirms changing backup settings')
+        }),
+        annotations: writeHint
+    }, async ({ scheduled, time, keep, confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to change database backup settings');
+        }
+        return runTool(async () => {
+            await backupAdmin();
+            const body: Record<string, string | number | boolean> = {};
+            if (scheduled !== undefined) body.scheduled = scheduled;
+            if (time !== undefined) body.time = time;
+            if (keep !== undefined) body.keep = keep;
+            if (Object.keys(body).length === 0) {
+                throw new Error('give scheduled, time or keep to change');
+            }
+            return client.put('/maintenance/backups/settings', body);
+        });
+    });
+
+    server.registerTool('restore_database_backup', {
+        title: 'Restore database backup',
+        description: 'Maintenance: replaces the entire database, including history, settings and accounts. Give either id for a backup on the server or contentBase64 for a backup file from another device (up to 4 MB). Requires an administrator account and confirm: true.',
+        inputSchema: z.object({
+            id: backupId.optional(),
+            contentBase64: z.string().min(1).max(Math.ceil(backupTransferLimit / 3) * 4).optional()
+                .describe('contents of a backup file, encoded as base64'),
+            confirm: z.literal(true).describe('must be true; confirms replacing the database')
+        }),
+        annotations: { ...writeHint, idempotentHint: false }
+    }, async ({ id, contentBase64, confirm }) => {
+        if (confirm !== true) {
+            return errorResult('confirm must be true to restore the database');
+        }
+        return runTool(async () => {
+            await backupAdmin();
+            if ((id === undefined) === (contentBase64 === undefined)) {
+                throw new Error('give either id or contentBase64');
+            }
+            let result: any;
+            if (id !== undefined) {
+                result = await client.json('POST', '/maintenance/backups/restore', { body: { id } });
+            } else {
+                const content = contentBase64!;
+                const data = Buffer.from(content, 'base64');
+                if (data.length === 0 || data.toString('base64') !== content) {
+                    throw new Error('contentBase64 must be valid base64');
+                }
+                if (data.length > backupTransferLimit) {
+                    throw new Error('this backup is larger than 4 MB; upload it through the REST API or a maintenance screen');
+                }
+                const response = await client.transferBackup('POST', '/maintenance/backups/upload', data);
+                result = JSON.parse(response.toString('utf8'));
+            }
+            if (result?.signInRequired) {
+                client.forgetRestoredSession();
+            }
+            return result;
         });
     });
 

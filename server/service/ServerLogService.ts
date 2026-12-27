@@ -660,6 +660,26 @@ export async function updateRotation(changes: any, user?: AuthUser | null) {
     return result;
 }
 
+/** holds log writes while the database is restored, keeping new messages for afterwards */
+export async function aroundRestore<T>(action: () => Promise<T>): Promise<T> {
+    await flush().catch(() => undefined);
+    return serial(async () => {
+        paused = true;
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+        try {
+            return await action();
+        } finally {
+            paused = false;
+            if (pending.length > 0) {
+                schedule();
+            }
+        }
+    });
+}
+
 /** discards buffered logs around a factory reset, which drops the database */
 export function aroundFactoryReset<T>(action: () => Promise<T>): Promise<T> {
     return serial(async () => {

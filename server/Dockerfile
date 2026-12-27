@@ -4,7 +4,7 @@
 FROM node:22-trixie-slim AS builder
 WORKDIR /opt/pool-controller
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && mkdir -p /tmp/pool-backups && chmod 700 /tmp/pool-backups
 
 # distroless publishes no patch version; pin the nonroot image by digest so the tag cannot move
 FROM gcr.io/distroless/nodejs22-debian13@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
@@ -26,6 +26,9 @@ COPY --chown=65532:65532 public ./public
 COPY --chown=65532:65532 service ./service
 COPY --chown=65532:65532 types ./types
 COPY --chown=65532:65532 utils ./utils
+
+# a named volume mounted here takes this directory's ownership, so the nonroot user can write backups
+COPY --from=builder --chown=65532:65532 /tmp/pool-backups /var/backups/pool-controller
 
 # the image has no .git, so the commit it was built from comes in from the build
 ARG POOL_GIT_COMMIT=unknown

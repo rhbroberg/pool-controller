@@ -53,6 +53,31 @@ The server stores its logs in MongoDB as well as writing them to the console.
   is the number of logs kept, including the current one. Reducing it deletes the oldest logs.
 - All of these endpoints require an administrator.
 
+## Database backups
+
+Administrators can open **Server Maintenance › Database Backups** on the web, iOS and Android apps.
+The server backs up the whole database every day at 04:00 in the server's configured time zone and
+keeps the 14 newest backups, manual and scheduled together. A backup missed while the server was
+off runs once when it starts again. Scheduled backups run when the server's jobs are enabled.
+
+Backups are compressed `.ndjson.gz` files stored in `~/.pool-controller/backups/<database>`, or in
+`POOL_BACKUP_DIR`. Docker Compose stores them in the persistent `pool_backups` volume. They contain
+account information, so store downloaded copies securely. Restoring or factory-resetting the
+database preserves the saved backups.
+
+- `GET /maintenance/backups` lists backups, settings and the next scheduled run.
+- `POST /maintenance/backups` creates a backup now.
+- `PUT /maintenance/backups/settings` changes `scheduled`, `time` (`HH:mm`) or `keep` (1–365).
+  The oldest backups beyond `keep` are deleted after each successful backup and when settings change.
+- `POST /maintenance/backups/restore` with `{ "id": "..." }` restores a backup stored on the server.
+- `POST /maintenance/backups/upload` restores a file sent as `application/octet-stream`.
+  Uploads are limited to 1024 MB; set `POOL_BACKUP_MAX_UPLOAD_MB` to change the limit.
+- `GET /maintenance/backups/{id}/download` downloads a backup.
+
+All of these endpoints require an administrator. The server verifies a backup before restoring it.
+If the restored database no longer accepts the current sign-in, the response has
+`signInRequired: true`.
+
 ## Tests
 
 The REST API tests start the real server with the simulated controller, each test file on its
