@@ -22,5 +22,12 @@
         "@types/node": "^22.15.21",
         "c8": "^10.1.3",
         "typescript": "^5.9.3"
+    },
+    "overrides": {
+        "test-exclude": {
+            "glob": "^14.0.6",
+            "minimatch": "^11.0.10"
+        },
+        "minimatch@11": "^11.0.10"
     }
 }
