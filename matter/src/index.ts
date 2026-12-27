@@ -7,6 +7,7 @@ import { PoolClient } from './pool-client.js';
 import { PoolBridgeSync } from './sync.js';
 import { ChlorinatorSync } from './chlorinator.js';
 import { MatterServerLogs } from './server-logs.js';
+import { MatterDatabaseBackups } from './database-backups.js';
 
 const POLL_MS = 60_000;
 
@@ -34,7 +35,12 @@ async function main() {
     });
     await sync.refresh();
 
-    const bridge = await startBridge(config, sync, config.serverLogs ? new MatterServerLogs(client) : undefined);
+    const bridge = await startBridge(
+        config,
+        sync,
+        config.serverLogs ? new MatterServerLogs(client) : undefined,
+        config.databaseBackups ? new MatterDatabaseBackups(client) : undefined
+    );
     console.log(`Matter bridge listening on UDP/TCP ${config.port}; storage ${config.storagePath}`);
 
     const push = async () => {

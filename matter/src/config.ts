@@ -26,6 +26,8 @@ export type BridgeConfig = {
     mdnsNetworkInterface: string | null;
     /** expose administrator-only server log maintenance to Matter administrators */
     serverLogs?: boolean;
+    /** expose administrator-only database backups to Matter administrators */
+    databaseBackups?: boolean;
 };
 
 const numberEnv = (env: NodeJS.ProcessEnv, name: string, fallback: number) => {
@@ -86,6 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
             env.POOL_MATTER_MDNS_INTERFACE?.trim()
             || env.MATTER_MDNS_NETWORKINTERFACE?.trim()
             || null,
-        serverLogs: env.POOL_MATTER_SERVER_LOGS === '1'
+        serverLogs: env.POOL_MATTER_SERVER_LOGS === '1',
+        databaseBackups: env.POOL_MATTER_DATABASE_BACKUPS === '1'
     };
 }

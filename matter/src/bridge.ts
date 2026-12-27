@@ -10,6 +10,7 @@ import { DimmablePlugInUnitDevice } from '@matter/main/devices/dimmable-plug-in-
 import { AggregatorEndpoint } from '@matter/main/endpoints/aggregator';
 import { CHLORINATOR_ENDPOINT, matterToPercent, percentToMatter } from './chlorinator.js';
 import { serverLogsBehavior, type MatterServerLogs } from './server-logs.js';
+import { databaseBackupsBehavior, type MatterDatabaseBackups } from './database-backups.js';
 
 import type { BridgeConfig } from './config.js';
 import type { BridgeSnapshot, PoolBridgeSync } from './sync.js';
@@ -53,7 +54,7 @@ const asTemp = (endpoint: Endpoint): BridgedTemp => endpoint as unknown as Bridg
  * brings up the Matter bridge and wires OnOff changes (from controllers only) into sync.
  * Local/offline attribute writes used while mirroring pool state are ignored.
  */
-export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync, serverLogs?: MatterServerLogs): Promise<RunningBridge> {
+export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync, serverLogs?: MatterServerLogs, databaseBackups?: MatterDatabaseBackups): Promise<RunningBridge> {
     const environment = Environment.default;
     environment.vars.set('storage.path', config.storagePath);
     if (config.mdnsNetworkInterface) {
@@ -91,9 +92,16 @@ export async function startBridge(config: BridgeConfig, sync: PoolBridgeSync, se
         }
     });
 
-    const aggregator: Endpoint = serverLogs && config.serverLogs
-        ? new (Endpoint as any)(AggregatorEndpoint.with(serverLogsBehavior(serverLogs) as any), { id: 'aggregator' })
-        : new Endpoint(AggregatorEndpoint, { id: 'aggregator' });
+    let aggregatorType: any = AggregatorEndpoint;
+    if (serverLogs && config.serverLogs) {
+        aggregatorType = aggregatorType.with(serverLogsBehavior(serverLogs) as any);
+    }
+    if (databaseBackups && config.databaseBackups) {
+        aggregatorType = aggregatorType.with(databaseBackupsBehavior(databaseBackups) as any);
+    }
+    const aggregator: Endpoint = aggregatorType === AggregatorEndpoint
+        ? new Endpoint(AggregatorEndpoint, { id: 'aggregator' })
+        : new (Endpoint as any)(aggregatorType, { id: 'aggregator' });
     await server.add(aggregator);
 
     const onOffEndpoints = new Map<string, BridgedOnOff>();

@@ -75,6 +75,7 @@ Environment (see `docker-compose.matter.yml`):
 | `POOL_MATTER_PORT` | Matter port, default 5540 |
 | `POOL_MATTER_MDNS_INTERFACE` | e.g. `en0` — limit mDNS to Wi‑Fi (needed on Macs with VPN) |
 | `POOL_MATTER_SERVER_LOGS` | `1` exposes server log maintenance over Matter; default off |
+| `POOL_MATTER_DATABASE_BACKUPS` | `1` exposes database backup maintenance over Matter; default off |
 
 ### Host run (Apple Home on a Mac)
 
@@ -108,3 +109,18 @@ requires Matter Administer privilege and a pool administrator account.
 - `setLogRotation` (4) changes `maxSizeMB` and/or `maxFiles`; `confirm` must be true.
 
 Responses contain JSON and are limited in size to fit Matter messages.
+
+## Database backups
+
+Set `POOL_MATTER_DATABASE_BACKUPS=1` and use a pool administrator account for the bridge to add the
+custom `PoolMaintenanceBackups` cluster (`0xFFF1FC21`) to the aggregator endpoint. Each command
+requires Matter Administer privilege and a pool administrator account.
+
+- `listBackups` (0) returns backup settings and a page of backups. Pass the response's `next` as
+  `offset` to read the next page.
+- `createBackup` (2) creates a backup now.
+- `restoreBackup` (4) restores the server backup named by `id`.
+- `setBackupSettings` (6) changes `scheduled`, `time` (`HH:mm`) and/or `keep`.
+
+Commands that change anything require `confirm` to be true. Uploading and downloading backup files
+is available in the apps, REST API and MCP.

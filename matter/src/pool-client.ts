@@ -91,6 +91,13 @@ export class PoolClient {
         return this.token;
     }
 
+    /** forgets a session invalidated by restoring the database, when this client can sign in again */
+    forgetRestoredSession(): void {
+        if (this.email && this.password) {
+            this.token = null;
+        }
+    }
+
     async getStatus(): Promise<Reading[]> {
         const result = await this.request('GET', '/status');
         if (result.status !== 200) {
