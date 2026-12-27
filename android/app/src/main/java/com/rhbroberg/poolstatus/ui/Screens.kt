@@ -1,5 +1,8 @@
 package com.rhbroberg.poolstatus.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Canvas
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -789,6 +793,7 @@ fun EquipmentScreen(session: SiteSession, nav: NavController) {
     val scope = rememberCoroutineScope()
     var confirmWater by remember { mutableStateOf<WaterMode?>(null) }
     var confirmControl by remember { mutableStateOf<Pair<EquipmentControl, Boolean>?>(null) }
+    var showChlorinator by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -824,6 +829,8 @@ fun EquipmentScreen(session: SiteSession, nav: NavController) {
                                         pending = state.pending[control.name],
                                         enabled = store.auth.canControl && state.isConnected,
                                         modifier = Modifier.weight(1f),
+                                        chlorinatorStore = if (control.name == ReadingName.superchlorinate && state.chlorinator != null) store else null,
+                                        onChlorinator = { showChlorinator = true },
                                         onToggle = { wanted ->
                                             if (wanted && control.confirmOnTitle != null) confirmControl = control to true
                                             else scope.launch { store.setControl(control, wanted) }
@@ -838,12 +845,17 @@ fun EquipmentScreen(session: SiteSession, nav: NavController) {
                 DashboardLinkRow(
                     icon = Icons.Outlined.WaterDrop,
                     title = "Salt",
-                    subtitle = "The chlorinator’s salt over time",
+                    subtitle = if (state.chlorinator != null)
+                        ChlorinatorSaves.value(store)?.let { "Chlorinator target $it%" } ?: "Chlorinator target unknown"
+                    else "The chlorinator’s salt over time",
                     value = state.measurement(ReadingName.salt).value,
                     onClick = { nav.navigate("salt") }
                 )
             }
         }
+    }
+    if (showChlorinator) {
+        ChlorinatorDialog(store, onClose = { showChlorinator = false })
     }
     confirmWater?.let { mode ->
         AlertDialog(onDismissRequest = { confirmWater = null }, confirmButton = {
@@ -891,18 +903,21 @@ private fun EquipmentTile(
     pending: Boolean?,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    chlorinatorStore: com.rhbroberg.poolstatus.core.StatusStore? = null,
+    onChlorinator: () -> Unit = {},
     onToggle: (Boolean) -> Unit
 ) {
     val tint = control.tint()
     TileSurface(on = isOn, running = isOn && pending == null, tint = tint, modifier = modifier) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = enabled && pending == null) { onToggle(!isOn) }.padding(10.dp),
+            Modifier.weight(1f).clickable(enabled = enabled && pending == null) { onToggle(!isOn) }.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(control.icon(isOn), contentDescription = null, tint = if (isOn) tint else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(control.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(control.title, style = MaterialTheme.typography.titleSmall, maxLines = if (chlorinatorStore != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     pending?.let { control.pendingText(it) } ?: control.stateText(isOn),
                     style = MaterialTheme.typography.bodySmall,
@@ -912,8 +927,35 @@ private fun EquipmentTile(
             }
             if (pending != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         }
+        if (chlorinatorStore != null) {
+            val value = ChlorinatorSaves.value(chlorinatorStore)
+            val saving = ChlorinatorSaves.pending(chlorinatorStore) != null
+            Column(
+                Modifier.padding(end = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(LocalPoolPalette.current.fill)
+                    .clickable(enabled = chlorinatorStore.state.value.isConnected, onClickLabel = "Chlorinator Setpoint", role = androidx.compose.ui.semantics.Role.Button, onClick = onChlorinator)
+                    .chlorinatorSemantics(value)
+                    .widthIn(min = 36.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Outlined.WaterDrop, contentDescription = null, tint = if (isOn) tint else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                }
+                Text(value?.let { "$it%" } ?: "—", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+      }
     }
 }
+
+private fun Modifier.chlorinatorSemantics(value: Int?): Modifier =
+    semantics(mergeDescendants = true) {
+        contentDescription = if (value == null) "Chlorinator Setpoint" else "Chlorinator Setpoint, $value%"
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

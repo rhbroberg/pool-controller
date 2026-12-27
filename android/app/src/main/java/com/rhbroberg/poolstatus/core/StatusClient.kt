@@ -73,6 +73,9 @@ class StatusClient(
     suspend fun fetchStatus(): List<StatusReading> = get("status")
     suspend fun fetchSystemInfo(timeoutSeconds: Long = 10): SystemInfo = get("system/info", timeoutSeconds)
     suspend fun fetchHeating(): HeatingStatus = get("heating")
+    suspend fun fetchChlorinator(): ChlorinatorStatus = get("chlorinator")
+    suspend fun setChlorinator(percent: Int, token: String): ChlorinatorStatus =
+        send("PUT", "chlorinator/setpoint/$percent", token, timeoutSeconds = 150)
     suspend fun fetchWeather(): WeatherReport = get("weather")
     suspend fun fetchPanelDisplay(): PanelDisplay = get("panel/display")
     suspend fun fetchTasks(): TaskStatus = get("tasks")

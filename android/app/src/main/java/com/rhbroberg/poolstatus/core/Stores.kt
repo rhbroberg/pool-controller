@@ -282,7 +282,17 @@ class AuthSession(
 
 enum class Connection { CONNECTING, CONNECTED, DISCONNECTED }
 
+@Serializable
+data class ChlorinatorStatus(
+    val setpoint: Int? = null,
+    val minimum: Int = 0,
+    val maximum: Int = 100,
+    val step: Int = 5,
+    val reachesController: Boolean = false
+)
+
 data class StatusUi(
+    val chlorinator: ChlorinatorStatus? = null,
     val serverAddress: String = "",
     val readings: List<StatusReading> = emptyList(),
     val heating: HeatingStatus? = null,
@@ -388,6 +398,7 @@ class StatusStore(
             val checkWeather = weatherCheckedAt?.let { Instant.now().epochSecond - it.epochSecond >= 300 } ?: true
             val weather = if (checkWeather) runCatching { client.fetchWeather() }.getOrNull() else _state.value.weather
             val tasks = runCatching { client.fetchTasks() }.getOrNull()
+            val chlorinator = runCatching { client.fetchChlorinator() }.getOrNull()
             val readings = client.fetchStatus()
             if (checkWeather) weatherCheckedAt = Instant.now()
             _state.update {
@@ -396,6 +407,7 @@ class StatusStore(
                     heating = heating,
                     weather = weather ?: it.weather,
                     tasks = tasks,
+                    chlorinator = chlorinator,
                     lastRefresh = Instant.now(),
                     errorMessage = null,
                     connection = Connection.CONNECTED,
@@ -459,6 +471,14 @@ class StatusStore(
             }
         }
         refresh()
+    }
+
+    suspend fun setChlorinator(percent: Int) {
+        if (auth.credentials != null && !auth.isAdmin) {
+            throw AuthError("Only an administrator can change the chlorinator setpoint.")
+        }
+        val result = auth.authorized(AuthAction.CHANGE_SETPOINTS) { c, t -> c.setChlorinator(percent, t) }
+        _state.update { it.copy(chlorinator = result) }
     }
 
     suspend fun factoryReset(): String {
@@ -580,6 +600,9 @@ class StatusStore(
             }
             "heating" -> runCatching { PoolJson.decodeFromString<HeatingStatus>(payload) }.getOrNull()?.let { heating ->
                 _state.update { it.copy(heating = heating) }
+            }
+            "chlorinator" -> runCatching { PoolJson.decodeFromString<ChlorinatorStatus>(payload) }.getOrNull()?.let { chlorinator ->
+                _state.update { it.copy(chlorinator = chlorinator) }
             }
             "tasks" -> runCatching { PoolJson.decodeFromString<TaskStatus>(payload) }.getOrNull()?.let { tasks ->
                 _state.update { it.copy(tasks = tasks) }
