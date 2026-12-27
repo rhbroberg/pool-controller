@@ -839,6 +839,12 @@ a {
     text-overflow: ellipsis;
 }
 
+.tile[data-key="superchlorinate"] .tile-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+}
+
 .tile-state {
     font-size: 12px;
     color: var(--secondary);

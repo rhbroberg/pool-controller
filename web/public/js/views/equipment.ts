@@ -7,6 +7,7 @@ import { GROUPS, WATER_MODES, controlsIn, heatingDeviceFor, isOn, measurement, t
 import { relative } from '../format.js';
 import { topbar, spinner, renderer } from '../ui.js';
 import { openSetpoints } from './setpoints.js';
+import { openChlorinator, chlorinatorSaves } from './chlorinator.js';
 
 export const accessNote = (store: any) => store.canControl
     ? null
@@ -67,10 +68,19 @@ export const mountEquipment = (root: any, app: any) => {
         const circulating = filter || spaFilter ? isOn(filter) || isOn(spaFilter) : undefined;
         const state = tileState(control, on, pending, heating, circulating);
         const device = heatingDeviceFor(control.name);
+        const chlorinator = control.name === 'superchlorinate' && store.chlorinator ? chlorinatorSaves(store) : null;
+        const chlorinatorValue = chlorinator ? chlorinator.value() : null;
+        const chlorinatorText = chlorinator
+            ? chlorinatorValue === null
+                ? 'Chlorinator target unknown'
+                : `Chlorinator ${chlorinatorValue}%${chlorinator.pending() !== undefined ? ' · saving' : ''}`
+            : null;
         const locked = !store.canControl;
-        const accessibleState = state.targetSetpoint !== null && heating && heating.body
-            ? `${state.text}, ${heating.body} setpoint ${state.targetSetpoint} degrees`
-            : state.text;
+        const accessibleState = chlorinatorText
+            ? `${state.text}, ${chlorinatorText}`
+            : state.targetSetpoint !== null && heating && heating.body
+                ? `${state.text}, ${heating.body} setpoint ${state.targetSetpoint} degrees`
+                : state.text;
         return h('div', {
             class: ['tile', on ? 'on' : '', state.running ? 'running' : ''],
             style: { '--tint': `var(--${control.tint})` },
@@ -87,9 +97,17 @@ export const mountEquipment = (root: any, app: any) => {
         h('span', { class: 'tile-icon' }, icon(control.icon, { filled: state.running })),
         h('span', { class: 'tile-text' },
             h('span', { class: 'tile-title' }, control.title),
-            h('span', { class: 'tile-state' }, state.text)),
+            h('span', { class: 'tile-state' }, chlorinator && chlorinator.pending() !== undefined ? `${state.text} · saving` : state.text)),
         pending !== undefined ? spinner('small') : locked ? icon('lock', { className: 'tile-lock' }) : null),
-        device && store.heating
+        chlorinator
+            ? h('button', {
+                class: 'tile-setpoint',
+                type: 'button',
+                title: 'Chlorinator Setpoint',
+                'aria-label': chlorinatorValue === null ? 'Chlorinator Setpoint' : `Chlorinator Setpoint, ${chlorinatorValue}%`,
+                onClick: () => openChlorinator(app, (close) => { closeSetpoints = close; })
+            }, icon('drop'), h('span', null, chlorinatorValue === null ? '—' : `${chlorinatorValue}%`))
+            : device && store.heating
             ? h('button', {
                 class: 'tile-setpoint',
                 type: 'button',
@@ -135,7 +153,11 @@ export const mountEquipment = (root: any, app: any) => {
         h('span', { class: 'badge' }, icon('grains')),
         h('span', { class: 'text' },
             h('strong', null, 'Salt'),
-            h('span', null, 'The chlorinator’s salt over time')),
+            h('span', null, store.chlorinator
+                ? typeof chlorinatorSaves(store).value() === 'number'
+                    ? `Chlorinator target ${chlorinatorSaves(store).value()}%`
+                    : 'Chlorinator target unknown'
+                : 'The chlorinator’s salt over time')),
         h('span', { class: 'value' }, measurement(store.readings, 'salt').value),
         icon('chevronRight'));
 
