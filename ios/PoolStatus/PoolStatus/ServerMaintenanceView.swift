@@ -104,6 +104,16 @@ struct ServerMaintenanceView: View {
                 }
             }
 
+            if store.auth.isAdmin {
+                Section {
+                    NavigationLink("Server Logs") {
+                        ServerLogsView()
+                    }
+                } footer: {
+                    Text("Search the server’s log and choose how it rotates.")
+                }
+            }
+
             if let settingsError {
                 Section {
                     Label(settingsError, systemImage: "exclamationmark.triangle.fill")

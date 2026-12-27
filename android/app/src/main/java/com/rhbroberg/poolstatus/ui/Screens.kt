@@ -1495,6 +1495,15 @@ fun MaintenanceScreen(session: SiteSession, nav: NavController) {
                     Text("Who can sign in, what each may do, and how they sign in.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (store.auth.isAdmin) {
+                GroupedBlock {
+                    TextButton(onClick = { nav.navigate("maintenance/logs") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Server Logs", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    }
+                    Text("Search the server’s log and choose how it rotates.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             settings?.let { s ->
                 SectionLabel("Location")
                 GroupedBlock {

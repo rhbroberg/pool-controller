@@ -97,7 +97,9 @@ export class Client {
                     params.set(key, String(value));
                 }
             });
-            const text = params.toString();
+            const text = path === 'maintenance/logs'
+                ? params.toString().replace(/\+/g, '%20')
+                : params.toString();
             if (text) {
                 url += `?${text}`;
             }
@@ -442,6 +444,29 @@ export class Client {
     }
 
     // MARK: system
+
+    fetchServerLogs(token: string, { limit = 50, before, after, search, levels }: {
+        limit?: number; before?: string | null; after?: string | null; search?: string; levels?: string[];
+    } = {}) {
+        return this.send('GET', 'maintenance/logs', {
+            token,
+            query: {
+                limit,
+                before: before || undefined,
+                after: after || undefined,
+                search: search || undefined,
+                levels: levels && levels.length ? levels.join(',') : undefined
+            }
+        });
+    }
+
+    fetchServerLogRotation(token: string) {
+        return this.send('GET', 'maintenance/logs/rotation', { token });
+    }
+
+    updateServerLogRotation(changes: { maxSizeMB: number; maxFiles: number }, token: string) {
+        return this.send('PUT', 'maintenance/logs/rotation', { token, body: changes });
+    }
 
     async factoryReset(token: string) {
         const result = await this.send('POST', 'system/factory-reset', { token });

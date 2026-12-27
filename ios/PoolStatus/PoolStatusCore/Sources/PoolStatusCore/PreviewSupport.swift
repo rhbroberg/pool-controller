@@ -115,6 +115,64 @@ private nonisolated enum PreviewChlorinator {
     }
 }
 
+private nonisolated enum PreviewServerLogs {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var size = 5
+    nonisolated(unsafe) private static var files = 5
+    nonisolated(unsafe) private static var latest = 120
+
+    static func reply(method: String, path: String, query: [URLQueryItem], sent: Data?) -> (Int, String) {
+        lock.withLock {
+            func json(_ value: [String: Any]) -> (Int, String) {
+                let data = (try? JSONSerialization.data(withJSONObject: value)) ?? Data()
+                return (200, String(decoding: data, as: UTF8.self))
+            }
+            if path == "maintenance/logs/rotation" {
+                if method == "PUT", let sent,
+                   let fields = (try? JSONSerialization.jsonObject(with: sent)) as? [String: Int] {
+                    size = fields["maxSizeMB"] ?? size
+                    files = fields["maxFiles"] ?? files
+                }
+                return json(["maxSizeMB": size, "maxFiles": files, "minimumSizeMB": 1, "maximumSizeMB": 100,
+                             "minimumFiles": 1, "maximumFiles": 20])
+            }
+            func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            let limit = value("limit").flatMap(Int.init) ?? 50
+            let search = value("search")?.lowercased() ?? ""
+            let levels = value("levels").map { Set($0.split(separator: ",").map(String.init)) } ?? []
+            func entry(_ id: Int) -> [String: Any] {
+                if id > 120 {
+                    return ["id": String(id), "timestamp": "2026-12-27T12:00:00.000Z", "level": "info",
+                            "message": "New server log \(id)"]
+                }
+                return ["id": String(id), "timestamp": "2026-12-27T11:00:00.000Z",
+                        "level": id % 10 == 0 ? "error" : "info",
+                        "message": id % 10 == 0 ? "Heater failure \(id)" : "Pump cycle \(id)"]
+            }
+            func matches(_ id: Int) -> Bool {
+                let item = entry(id)
+                let message = item["message"] as? String ?? ""
+                let level = item["level"] as? String ?? ""
+                return (search.isEmpty || message.lowercased().contains(search)) && (levels.isEmpty || levels.contains(level))
+            }
+            if let after = value("after").flatMap(Int.init) {
+                if latest == 120 {
+                    latest += 1
+                }
+                let found = (1...latest).filter { $0 > after && matches($0) }
+                return json(["entries": found.reversed().map(entry), "next": NSNull(), "follow": String(latest),
+                             "hasMore": false, "reset": false])
+            }
+            let before = value("before").flatMap(Int.init) ?? (latest + 1)
+            let found = (1...latest).reversed().filter { $0 < before && matches($0) }
+            let page = Array(found.prefix(limit))
+            let next: Any = found.count > limit ? String(page[page.count - 1]) as Any : NSNull()
+            return json(["entries": page.map(entry), "next": next, "follow": String(latest),
+                         "hasMore": false, "reset": false])
+        }
+    }
+}
+
 /// The pretend server's accounts: an admin, a guest yet to use its link, an operator, and an
 /// archived guest; adding a guest or deleting the archived ones changes them.
 private nonisolated enum PreviewAccounts {
@@ -212,6 +270,13 @@ private nonisolated final class PreviewURLProtocol: URLProtocol, @unchecked Send
 
     private static func reply(method: String, path: String, query: [URLQueryItem], token: String?,
                               sent: Data?) -> (Int, String) {
+        if path == "maintenance/logs" || path == "maintenance/logs/rotation" {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-uiTestViewer") || args.contains("-uiTestOperator") {
+                return (403, #"{"message":"only an administrator can view or manage server logs"}"#)
+            }
+            return PreviewServerLogs.reply(method: method, path: path, query: query, sent: sent)
+        }
         switch (method, path) {
         case ("POST", "users/login"):
             let fields = sent.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: String] ?? [:]

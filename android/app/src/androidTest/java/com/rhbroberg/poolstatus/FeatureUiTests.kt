@@ -48,7 +48,8 @@ class FeatureUiTests {
         }
         compose.onNodeWithTag("account-name").performTextInput("tester")
         compose.onNodeWithTag("password").performTextInput("secret")
-        compose.onNodeWithTag("sign-in").performClick()
+        Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("sign-in").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Tasks").fetchSemanticsNodes().isNotEmpty()
         }

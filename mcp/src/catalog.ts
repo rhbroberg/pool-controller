@@ -16,6 +16,9 @@ export const READ_TOOLS = [
     'get_history_availability',
     'get_events',
     'get_event_users',
+    'get_server_logs',
+    'follow_server_logs',
+    'get_server_log_rotation',
     'get_panel_display',
     'get_system_info',
     'get_temperature_summary',
@@ -35,6 +38,7 @@ export const WRITE_TOOLS = [
     'set_water_mode',
     'set_setpoint',
     'set_chlorinator',
+    'set_server_log_rotation',
     'press_panel_key',
     'set_filtration',
     'set_heater',
@@ -49,7 +53,9 @@ export const RESOURCE_URIS = [
     'pool://chlorinator',
     'pool://weather',
     'pool://panel',
-    'pool://system'
+    'pool://system',
+    'pool://maintenance/logs',
+    'pool://maintenance/logs/rotation'
 ] as const;
 
 export const PROMPT_NAMES = [

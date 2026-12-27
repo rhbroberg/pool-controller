@@ -1,5 +1,7 @@
 'use strict';
 require('./config/config');
+const serverLogService = require('./service/ServerLogService');
+serverLogService.startCapture();
 
 var socketIO = require('socket.io');
 const { FrameParser, stuff } = require('./protocol/parse');
@@ -743,7 +745,9 @@ systemService.registerResetListener(() => {
     process.once(signal, () => {
         logger.info(`${signal} received; shutting down`);
         scheduler.stop();
-        mongoose.disconnect()
+        serverLogService.flush()
+            .catch(() => {})
+            .then(() => mongoose.disconnect())
             .catch(() => {})
             .then(() => process.exit(0));
     });

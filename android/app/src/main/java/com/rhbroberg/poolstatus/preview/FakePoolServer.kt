@@ -80,7 +80,17 @@ object FakePoolServer {
             body.writeTo(buffer)
             buffer.readUtf8()
         }.orEmpty()
-        val (code, payload) = respond(method, path, request.url.query, auth, body)
+        val (code, payload) = if (path == "maintenance/logs" || path == "maintenance/logs/rotation") {
+            if (auth.isNullOrEmpty() || auth == EXPIRED) {
+                401 to """{"message":"sign in to do that"}"""
+            } else if (role(nameFromToken(auth)) != "admin") {
+                403 to """{"message":"only an administrator can view or manage server logs"}"""
+            } else {
+                FakeServerLogs.respond(method, path, url = request.url, body = body)
+            }
+        } else {
+            respond(method, path, request.url.query, auth, body)
+        }
         Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)

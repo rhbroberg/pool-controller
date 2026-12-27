@@ -263,6 +263,23 @@ class StatusClient(
         if (e.code == 404) null else throw e
     }
 
+    suspend fun fetchServerLogs(request: ServerLogQuery, token: String): ServerLogPage {
+        val query = mutableMapOf("limit" to request.limit.toString())
+        request.before?.let { query["before"] = it }
+        request.after?.let { query["after"] = it }
+        if (request.search.isNotEmpty()) query["search"] = request.search
+        if (request.levels.isNotEmpty()) {
+            query["levels"] = SERVER_LOG_LEVELS.filter { it in request.levels }.joinToString(",")
+        }
+        return get("maintenance/logs", query = query, token = token)
+    }
+
+    suspend fun fetchServerLogRotation(token: String): ServerLogRotation =
+        get("maintenance/logs/rotation", token = token)
+
+    suspend fun updateServerLogRotation(maxSizeMB: Int, maxFiles: Int, token: String): ServerLogRotation =
+        send("PUT", "maintenance/logs/rotation", token, """{"maxSizeMB":$maxSizeMB,"maxFiles":$maxFiles}""")
+
     suspend fun fetchHeatingModel(): HeatingModelState = get("heating/model")
     suspend fun startHeatingScan(from: Instant, to: Instant, token: String): HeatingScan =
         send("POST", "heating/model/scan", token, """{"from":"${from.toIso()}","to":"${to.toIso()}"}""")

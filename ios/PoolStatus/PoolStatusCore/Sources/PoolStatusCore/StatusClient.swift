@@ -400,6 +400,40 @@ public nonisolated struct StatusClient: Sendable {
         }
     }
 
+    // MARK: Server logs
+
+    public func fetchServerLogs(_ request: ServerLogQuery = ServerLogQuery(), token: String) async throws -> ServerLogPage {
+        var query = [URLQueryItem(name: "limit", value: String(request.limit))]
+        if let before = request.before {
+            query.append(URLQueryItem(name: "before", value: before))
+        }
+        if let after = request.after {
+            query.append(URLQueryItem(name: "after", value: after))
+        }
+        if !request.search.isEmpty {
+            query.append(URLQueryItem(name: "search", value: request.search))
+        }
+        if !request.levels.isEmpty {
+            query.append(URLQueryItem(name: "levels", value: ServerLogLevel.allCases
+                .filter { request.levels.contains($0) }.map(\.rawValue).joined(separator: ",")))
+        }
+        return try await send(.get, "maintenance/logs", query: query, token: token)
+    }
+
+    public func fetchServerLogRotation(token: String) async throws -> ServerLogRotation {
+        try await send(.get, "maintenance/logs/rotation", token: token)
+    }
+
+    public func updateServerLogRotation(maxSizeMB: Int, maxFiles: Int, token: String) async throws -> ServerLogRotation {
+        try await send(.put, "maintenance/logs/rotation", token: token,
+                       body: ServerLogRotationChange(maxSizeMB: maxSizeMB, maxFiles: maxFiles))
+    }
+
+    private struct ServerLogRotationChange: Encodable {
+        let maxSizeMB: Int
+        let maxFiles: Int
+    }
+
     // MARK: Heating estimates
 
     /// The model every estimate comes from, and where a scan starts by default.
@@ -452,6 +486,10 @@ public nonisolated struct StatusClient: Sendable {
             throw StatusClientError.invalidAddress(serverAddress)
         }
         components.queryItems = query
+        // servers read a bare + in a query as a space; a search may look for the character itself
+        if path == "maintenance/logs", let encoded = components.percentEncodedQuery {
+            components.percentEncodedQuery = encoded.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = components.url else {
             throw StatusClientError.invalidAddress(serverAddress)
         }

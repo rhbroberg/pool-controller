@@ -74,6 +74,7 @@ Environment (see `docker-compose.matter.yml`):
 | `POOL_MATTER_PASSCODE` / `DISCRIMINATOR` | commissioning (defaults match matter.js dev values) |
 | `POOL_MATTER_PORT` | Matter port, default 5540 |
 | `POOL_MATTER_MDNS_INTERFACE` | e.g. `en0` — limit mDNS to Wi‑Fi (needed on Macs with VPN) |
+| `POOL_MATTER_SERVER_LOGS` | `1` exposes server log maintenance over Matter; default off |
 
 ### Host run (Apple Home on a Mac)
 
@@ -94,3 +95,16 @@ remove the bridge from Home and commission again after restarting with `en0`. Di
 while testing. Toggles should log `Matter device-lights → on` and change the sim.
 
 Thermostat setpoints and water-flow Mode Select are intentionally omitted for now.
+
+## Server logs
+
+Set `POOL_MATTER_SERVER_LOGS=1` and use a pool administrator account for the bridge to add the
+custom `PoolMaintenanceLogs` cluster (`0xFFF1FC20`) to the aggregator endpoint. Each command
+requires Matter Administer privilege and a pool administrator account.
+
+- `readLogs` (0) accepts optional `limit`, `before`, `after`, `search` and `levels`. Use `next`
+  from the response as `before` for older entries, and `follow` as `after` for newer ones.
+- `getLogRotation` (2) reads the rotation settings.
+- `setLogRotation` (4) changes `maxSizeMB` and/or `maxFiles`; `confirm` must be true.
+
+Responses contain JSON and are limited in size to fit Matter messages.

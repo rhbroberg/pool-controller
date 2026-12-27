@@ -751,6 +751,129 @@ paths:
         - OAuth2:
             - admin
       x-swagger-router-controller: Chlorinator
+  /maintenance/logs:
+    get:
+      tags:
+        - Maintenance
+      summary: Read server logs
+      description: "A batch of server logs, newest first. Only administrators can read them. Pass next as before to read older entries, or follow as after to receive newer entries. A filtered batch can be empty and still have a next cursor."
+      operationId: getServerLogs
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: number of entries, 1 to 200; default 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: before
+          in: query
+          required: false
+          description: cursor for older entries, from the previous response's next
+          schema:
+            type: string
+        - name: after
+          in: query
+          required: false
+          description: cursor for newer entries, from the previous response's follow
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          description: literal text to find in log messages, ignoring case
+          allowReserved: true
+          schema:
+            type: string
+            maxLength: 500
+        - name: levels
+          in: query
+          required: false
+          description: comma-separated levels to include; all levels when omitted
+          schema:
+            type: string
+            example: warn,error
+      responses:
+        "200":
+          description: a batch of server logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerLogPage"
+        "400":
+          description: invalid query
+        "401":
+          description: sign in required
+        "403":
+          description: only an administrator can read server logs
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: ServerLogs
+  /maintenance/logs/rotation:
+    get:
+      tags:
+        - Maintenance
+      summary: Read server log rotation settings
+      operationId: getServerLogRotation
+      responses:
+        "200":
+          description: log rotation settings and their limits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerLogRotation"
+        "401":
+          description: sign in required
+        "403":
+          description: only an administrator can read log rotation settings
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: ServerLogs
+    put:
+      tags:
+        - Maintenance
+      summary: Change server log rotation settings
+      description: "Changes take effect immediately and persist across restarts. Reducing the number of retained logs deletes the oldest ones."
+      operationId: setServerLogRotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                maxSizeMB:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                  description: size in megabytes at which the current log rotates
+                maxFiles:
+                  type: integer
+                  minimum: 1
+                  maximum: 20
+                  description: number of logs kept, including the current one
+      responses:
+        "200":
+          description: saved log rotation settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerLogRotation"
+        "400":
+          description: invalid rotation settings
+        "401":
+          description: sign in required
+        "403":
+          description: only an administrator can change log rotation settings
+      security:
+        - OAuth2:
+            - admin
+      x-swagger-router-controller: ServerLogs
   /tasks:
     get:
       tags:
@@ -3152,6 +3275,54 @@ components:
           nullable: true
           description: when the spa should be at its setpoint; absent, null or a time it
             can't make starts the preheat now
+    ServerLogPage:
+      type: object
+      properties:
+        entries:
+          type: array
+          description: newest first
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+              level:
+                type: string
+                enum: [trace, debug, info, warn, error, fatal]
+              message:
+                type: string
+        next:
+          type: string
+          nullable: true
+          description: pass as before for older entries; null when there are none
+        follow:
+          type: string
+          description: pass as after to get newer entries
+        hasMore:
+          type: boolean
+          description: following, there are more newer entries to read now
+        reset:
+          type: boolean
+          description: the follow cursor is no longer valid; reload the latest logs
+    ServerLogRotation:
+      type: object
+      properties:
+        maxSizeMB:
+          type: integer
+        maxFiles:
+          type: integer
+          description: number of logs kept, including the current one
+        minimumSizeMB:
+          type: integer
+        maximumSizeMB:
+          type: integer
+        minimumFiles:
+          type: integer
+        maximumFiles:
+          type: integer
     Chlorinator:
       type: object
       properties:

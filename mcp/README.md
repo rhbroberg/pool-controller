@@ -78,3 +78,11 @@ Cursor (HTTP):
 | `POOL_MCP_HOST` / `POOL_MCP_PORT` | bind address; Docker sets `0.0.0.0:3100` and publishes loopback |
 | `POOL_MCP_TRANSPORT` | `http` (default) or `stdio` |
 | `POOL_API_URL` | pool API origin; Docker uses `http://pool:3000` |
+
+## Server logs
+
+Administrators can use `get_server_logs` to read filtered batches and go backward in time,
+`follow_server_logs` to read newer entries, and `get_server_log_rotation` and
+`set_server_log_rotation` to manage rotation. Changing rotation requires control to be enabled
+and confirmation. The resources `pool://maintenance/logs` and `pool://maintenance/logs/rotation`
+also require an administrator.

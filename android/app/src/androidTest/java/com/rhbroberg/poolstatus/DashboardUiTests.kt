@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rhbroberg.poolstatus.preview.PreviewSupport
 import org.junit.Before
@@ -149,7 +150,8 @@ class SignInUiTests {
         }
         compose.onNodeWithTag("account-name").performTextInput("tester")
         compose.onNodeWithTag("password").performTextInput("nope")
-        compose.onNodeWithTag("sign-in").performClick()
+        Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("sign-in").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("incorrect name or password", substring = true, ignoreCase = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -170,7 +172,8 @@ class SignInUiTests {
         }
         compose.onNodeWithTag("account-name").performTextInput("tester")
         compose.onNodeWithTag("password").performTextInput("secret")
-        compose.onNodeWithTag("sign-in").performClick()
+        Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("sign-in").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Tasks").fetchSemanticsNodes().isNotEmpty()
         }
