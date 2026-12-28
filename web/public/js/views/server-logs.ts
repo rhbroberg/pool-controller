@@ -11,6 +11,11 @@ const FOLLOW_MS = 2000;
 
 type Entry = { id: string; timestamp: string; level: string; message: string };
 
+const isoTime = (timestamp: string) => {
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? timestamp : date.toISOString();
+};
+
 export const mountServerLogs = (root: any, app: any) => {
     const { store, client } = app;
     let entries: Entry[] = [];
@@ -30,6 +35,8 @@ export const mountServerLogs = (root: any, app: any) => {
     let searchTimer: any = null;
     let list: any = null;
     let followInFlight = false;
+    let olderPending = false;
+    let scrollAnchor: { id: string; offset: number } | null = null;
 
     let rotation: any = null;
     let sizeDraft = '';
@@ -63,6 +70,7 @@ export const mountServerLogs = (root: any, app: any) => {
         following = on && allowed();
         stopPolling();
         if (following) {
+            scrollAnchor = null;
             if (list) {
                 list.scrollTop = 0;
             }
@@ -78,6 +86,8 @@ export const mountServerLogs = (root: any, app: any) => {
         followCursor = null;
         loading = false;
         followInFlight = false;
+        olderPending = false;
+        scrollAnchor = null;
         error = null;
     };
 
@@ -164,15 +174,9 @@ export const mountServerLogs = (root: any, app: any) => {
     };
 
     const browseOlder = () => {
-        if (following) {
-            following = false;
-            stopPolling();
-            // an outstanding follow request must not move the view while reading older entries
-            if (loading && followInFlight) {
-                generation += 1;
-                loading = false;
-                followInFlight = false;
-            }
+        if (loading && followInFlight) {
+            olderPending = true;
+            return;
         }
         void loadOlder();
     };
@@ -206,8 +210,9 @@ export const mountServerLogs = (root: any, app: any) => {
             }
             const known = new Set(entries.map((entry) => entry.id));
             const added = page.entries.filter((entry: Entry) => !known.has(entry.id));
+            const readingOlder = Boolean(list && list.scrollTop > 40);
             entries = [...added, ...entries];
-            if (entries.length > MAX_DISPLAYED) {
+            if (entries.length > MAX_DISPLAYED && !readingOlder) {
                 entries = entries.slice(0, MAX_DISPLAYED);
                 next = entries[entries.length - 1].id;
             }
@@ -215,7 +220,18 @@ export const mountServerLogs = (root: any, app: any) => {
             more = Boolean(page.hasMore);
             error = null;
             if (added.length && list) {
-                list.scrollTop = 0;
+                if (!readingOlder) {
+                    scrollAnchor = null;
+                    list.scrollTop = 0;
+                } else if (!scrollAnchor && typeof list.getBoundingClientRect === 'function') {
+                    const top = list.getBoundingClientRect().top;
+                    const rows = Array.from(list.querySelectorAll('.server-log-entry')) as any[];
+                    const row = rows.find((each) => each.getBoundingClientRect().bottom > top);
+                    const id = row?.getAttribute('data-key');
+                    if (id) {
+                        scrollAnchor = { id, offset: row.getBoundingClientRect().top - top };
+                    }
+                }
             }
         } catch (failure) {
             if (started === generation && !disposed) {
@@ -227,6 +243,10 @@ export const mountServerLogs = (root: any, app: any) => {
                 followInFlight = false;
                 redraw();
                 schedulePoll(more ? 100 : FOLLOW_MS);
+                if (olderPending) {
+                    olderPending = false;
+                    void loadOlder();
+                }
             }
         }
     };
@@ -329,10 +349,7 @@ export const mountServerLogs = (root: any, app: any) => {
 
     const onScroll = (event: any) => {
         const element = event.target;
-        if (following && element.scrollTop > 40) {
-            setFollowing(false);
-        }
-        if (!error && next && !loading &&
+        if (!error && next && (!loading || (followInFlight && !olderPending)) &&
             element.scrollTop + element.clientHeight >= element.scrollHeight - 80) {
             browseOlder();
         }
@@ -452,14 +469,26 @@ export const mountServerLogs = (root: any, app: any) => {
                             }
                         }, level.toUpperCase()))),
                     h('div', { class: 'server-log-toggles' },
-                        toggle('Color Code Log Levels', colored, (on) => { colored = on; redraw(); }),
+                        toggle('Color Code', colored, (on) => { colored = on; redraw(); }),
                         toggle('Follow', following, setFollowing))),
                 h('div', {
                     class: ['server-log-list', colored ? 'colored' : ''],
                     role: 'region',
                     'aria-label': 'Server log entries',
                     tabindex: 0,
-                    ref: (element: any) => { list = element; },
+                    ref: (element: any) => {
+                        list = element;
+                        if (scrollAnchor) {
+                            const saved = scrollAnchor;
+                            scrollAnchor = null;
+                            const rows = Array.from(element.querySelectorAll('.server-log-entry')) as any[];
+                            const row = rows.find((each) => each.getAttribute('data-key') === saved.id);
+                            if (row) {
+                                element.scrollTop += row.getBoundingClientRect().top -
+                                    element.getBoundingClientRect().top - saved.offset;
+                            }
+                        }
+                    },
                     onScroll
                 },
                 h('ol', { class: 'server-log-entries' },
@@ -467,9 +496,11 @@ export const mountServerLogs = (root: any, app: any) => {
                         class: `server-log-entry server-log-${entry.level}`,
                         'data-key': entry.id
                     },
-                    h('time', { datetime: entry.timestamp }, new Date(entry.timestamp).toLocaleString()),
+                    h('time', { datetime: entry.timestamp }, isoTime(entry.timestamp)),
+                    ' ',
                     h('span', { class: 'server-log-level' }, entry.level.toUpperCase()),
-                    h('span', { class: 'server-log-message' }, entry.message)))),
+                    ' ',
+                    h('span', { class: 'server-log-message' }, entry.message.replace(/\r\n|[\n\r\u2028\u2029]/g, ' '))))),
                 h('div', { class: 'server-log-end' },
                     error ? h('div', { class: 'error-text', role: 'alert' }, error) : null,
                     loading && !followInFlight ? spinner() : null,

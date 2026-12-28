@@ -2590,9 +2590,10 @@ a.form-row .action-text {
 .server-log-toggles { display: flex; flex-wrap: wrap; gap: 18px; }
 .server-log-toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 .server-log-list { height: min(60vh, 640px); min-height: 260px; overflow: auto; background: var(--card); border-radius: var(--radius); color: var(--text); }
-.server-log-entries { list-style: none; margin: 0; padding: 0; }
-.server-log-entry { display: grid; grid-template-columns: 22ch 4.5em minmax(0, 1fr); gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--separator); font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
-.server-log-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.server-log-entries { list-style: none; margin: 0; padding: 0; width: max-content; min-width: 100%; }
+.server-log-entry { display: block; white-space: pre; padding: 4px 12px; border-bottom: 1px solid var(--separator); font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
+.server-log-level { font-size: 10px; font-weight: 600; }
+.server-log-message { white-space: pre; }
 .server-log-end { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; font-size: 14px; }
 .server-log-rotation { margin-top: 20px; }
 .server-log-rotation input[type="number"] { width: 7em; margin-left: auto; }
@@ -2609,10 +2610,6 @@ a.form-row .action-text {
     .server-log-list.colored .server-log-warn { color: #ffc14d; }
     .server-log-list.colored .server-log-error { color: #ff7770; }
     .server-log-list.colored .server-log-fatal { color: #f28be0; }
-}
-@media (max-width: 760px) {
-    .server-log-entry { grid-template-columns: 1fr auto; gap: 2px 8px; }
-    .server-log-message { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
     body:has(.server-log-controls) .topbar-leading .bar-button span { display: none; }
