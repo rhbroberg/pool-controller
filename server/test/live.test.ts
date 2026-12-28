@@ -4,7 +4,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
-const {startServer, commission, account, eventually, bindToken } = require('./helpers/server');
+const {startServer, commission, account, eventually } = require('./helpers/server');
 
 describe('live updates', () => {
     let server: any;

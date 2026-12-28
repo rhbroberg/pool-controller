@@ -28,7 +28,7 @@ const BATCH = 1000;
 const uri = process.env.MONGODB_URI;
 const write = process.argv.includes('--write');
 
-var asBuffer = (raw) => {
+var asBuffer = (raw: any) => {
     if (!raw) {
         return Buffer.alloc(0);
     }
@@ -41,16 +41,16 @@ var asBuffer = (raw) => {
     return Buffer.from(raw.buffer || raw);
 };
 
-var spaTempOf = (raw) => {
+var spaTempOf = (raw: any) => {
     const text = asBuffer(raw).toString('ascii', 4);
     const match = text.match(SPA_TEMP);
     return match ? Number(match[1]) : undefined;
 };
 
-var reading = (status, name) => (status || []).find((entry) => entry.name === name);
+var reading = (status: any, name: any) => (status || []).find((entry: any) => entry.name === name);
 
 // present and previous follow server.js addIfChanged, including its one-degree hysteresis
-var decide = (state, value) => {
+var decide = (state: any, value: any) => {
     if (!value) {
         return false;
     }
@@ -68,23 +68,23 @@ var decide = (state, value) => {
     return record;
 };
 
-var adopt = (state, value) => {
+var adopt = (state: any, value: any) => {
     state.previous = state.present;
     state.present = value;
 };
 
 // each event type has an index on eventType then timestamp; sorting the two together does not,
 // and the raw frames do not fit in MongoDB's in-memory sort
-var cursorFor = (events, eventType) => events.find(
+var cursorFor = (events: any, eventType: any) => events.find(
     { eventType },
     { projection: { timestamp: 1, eventType: 1, status: 1, raw: 1 } }
 ).sort({ timestamp: 1 }).hint('eventType_timestamp');
 
-var collect = async (events) => {
+var collect = async (events: any) => {
     const state = { present: undefined, previous: undefined, flickers: 0 };
-    const updates = [];
-    const inserts = [];
-    const preview = [];
+    const updates: any[] = [];
+    const inserts: any[] = [];
+    const preview: any[] = [];
     let scanned = 0;
     let matched = 0;
     let already = 0;
@@ -93,7 +93,7 @@ var collect = async (events) => {
     let info = await infoCursor.next();
     let failed = await failedCursor.next();
 
-    const handle = (doc) => {
+    const handle = (doc: any) => {
         scanned++;
         if (scanned % 100000 === 0) {
             console.log(`scanned ${scanned}`);
@@ -147,10 +147,10 @@ var collect = async (events) => {
     return { state, updates, inserts, preview, scanned, matched, already };
 };
 
-var apply = async (events, plan) => {
+var apply = async (events: any, plan: any) => {
     for (let i = 0; i < plan.updates.length; i += BATCH) {
         const batch = plan.updates.slice(i, i + BATCH);
-        await events.bulkWrite(batch.map((update) => ({
+        await events.bulkWrite(batch.map((update: any) => ({
             updateOne: {
                 filter: { _id: update.id, 'status.name': { $ne: NAME } },
                 update: { $push: { status: { _id: new ObjectId(), name: NAME, value: update.value } } }
@@ -162,7 +162,7 @@ var apply = async (events, plan) => {
     }
 };
 
-var edgesBetween = (start, end, step) => {
+var edgesBetween = (start: any, end: any, step: any) => {
     const edges = [];
     for (let edge = start; edge <= end; edge = step(edge)) {
         edges.push(edge);
@@ -170,7 +170,7 @@ var edgesBetween = (start, end, step) => {
     return edges;
 };
 
-var storeChunks = async (res, edges, chunk) => {
+var storeChunks = async (res: any, edges: any, chunk: any) => {
     let stored = 0;
     for (let i = 0; i + 1 < edges.length; i += chunk) {
         const slice = edges.slice(i, Math.min(edges.length, i + chunk + 1));
@@ -194,8 +194,8 @@ var fillRollups = async () => {
     const dayEnd = data.dayWatermark ? new Date(data.dayWatermark).getTime() : tz.startOfDay(hourEnd, timeZone);
     const hourStart = rollups.bucketStart(first.timestamp.getTime(), rollups.HOUR, timeZone);
     const dayStart = tz.startOfDay(first.timestamp.getTime(), timeZone);
-    const hours = edgesBetween(hourStart, hourEnd, (edge) => edge + rollups.HOUR * 1000);
-    const days = edgesBetween(dayStart, dayEnd, (edge) => tz.addDays(edge, 1, timeZone));
+    const hours = edgesBetween(hourStart, hourEnd, (edge: any) => edge + rollups.HOUR * 1000);
+    const days = edgesBetween(dayStart, dayEnd, (edge: any) => tz.addDays(edge, 1, timeZone));
     const hourly = await storeChunks(rollups.HOUR, hours, 24 * 60);
     const daily = await storeChunks(rollups.DAY, days, 400);
     console.log(`rollups in ${timeZone}: ${hourly} hourly through ${new Date(hourEnd).toISOString()}, ${daily} daily through ${new Date(dayEnd).toISOString()}`);

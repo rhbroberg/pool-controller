@@ -16,12 +16,12 @@ const { invalidateFrom } = require('../service/RollupService');
 const STEP_MS = 10 * 60 * 1000;
 const SOURCE = 'seed';
 
-var argValue = (flag, fallback) => {
+var argValue = (flag: any, fallback: any) => {
     const index = process.argv.indexOf(flag);
     return index === -1 ? fallback : process.argv[index + 1];
 };
 
-var statusFrame = (on) => {
+var statusFrame = (on: any) => {
     let mask = 0;
     Object.keys(on).forEach((name) => {
         if (on[name]) {
@@ -38,7 +38,7 @@ var statusFrame = (on) => {
     return frame;
 };
 
-var event = (eventType, timestamp, status, raw) => ({
+var event = (eventType: string, timestamp: Date, status: any[], raw?: Buffer) => ({
     _id: new mongoose.Types.ObjectId(),
     source: SOURCE,
     eventType: eventType,
@@ -47,14 +47,14 @@ var event = (eventType, timestamp, status, raw) => ({
     raw: raw
 });
 
-var generate = (start, end) => {
+var generate = (start: any, end: any) => {
     const events = [];
     const lastInfo: any = {};
-    const switches = { pool: true, 'check system': false, filter: false, heater1: false, valve4: false, aux14: false, valve3: false, aux1: false };
+    const switches: Record<string, boolean> = { pool: true, 'check system': false, filter: false, heater1: false, valve4: false, aux14: false, valve3: false, aux1: false };
     let pool = 78;
-    let spa;
+    let spa: number | undefined;
 
-    const recordInfo = (timestamp, name, value) => {
+    const recordInfo = (timestamp: any, name: any, value: any) => {
         const rounded = Math.round(value);
         if (lastInfo[name] !== rounded) {
             lastInfo[name] = rounded;
@@ -78,7 +78,7 @@ var generate = (start, end) => {
         if (spaSession && typeof spa === 'undefined') {
             spa = pool;
         }
-        const spaHeating = spaSession && spa < 102;
+        const spaHeating = spaSession && spa !== undefined && spa < 102;
 
         const next = Object.assign({}, switches, {
             filter: (hour >= 6 && hour < 22) || spaSession,
@@ -98,7 +98,7 @@ var generate = (start, end) => {
         recordInfo(timestamp, 'ambient', air);
         recordInfo(timestamp, 'pool temp', pool);
         if (spaSession) {
-            spa += spaHeating ? 1.5 : -0.1;
+            spa = (spa ?? pool) + (spaHeating ? 1.5 : -0.1);
             recordInfo(timestamp, 'spa temp', spa);
         } else {
             spa = undefined;

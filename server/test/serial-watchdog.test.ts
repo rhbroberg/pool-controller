@@ -1,7 +1,7 @@
 'use strict';
 // The Pi's CH341 adapter sometimes stops delivering bytes ("urb stopped: -32") while the port stays
 // open; the driver has to notice the silence and reopen the port, as a restart used to.
-const { describe, it, beforeEach, afterEach, mock } = require('node:test');
+const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const serial = require('../drivers/serial');
@@ -37,6 +37,69 @@ class FakePort extends EventEmitter {
     }
 }
 
+// A local clock avoids the experimental node:test timer API.
+type FakeTimer = { at: number; delay: number; interval: boolean; callback: (...args: any[]) => void; args: any[]; unref: () => FakeTimer };
+const original = {
+    setTimeout: global.setTimeout,
+    setInterval: global.setInterval,
+    clearTimeout: global.clearTimeout,
+    clearInterval: global.clearInterval,
+    now: Date.now
+};
+const scheduled = new Set<FakeTimer>();
+let currentTime = 1_000_000;
+
+const schedule = (callback: (...args: any[]) => void, delay: number, interval: boolean, args: any[]) => {
+    const timer: FakeTimer = {
+        at: currentTime + (delay || 0),
+        delay: delay || 0,
+        interval,
+        callback,
+        args,
+        unref: () => timer
+    };
+    scheduled.add(timer);
+    return timer;
+};
+
+const clock = {
+    enable() {
+        currentTime = 1_000_000;
+        const g: any = global;
+        g.setTimeout = (callback: (...args: any[]) => void, delay: number, ...args: any[]) => schedule(callback, delay, false, args);
+        g.setInterval = (callback: (...args: any[]) => void, delay: number, ...args: any[]) => schedule(callback, delay, true, args);
+        g.clearTimeout = (timer: FakeTimer) => { scheduled.delete(timer); };
+        g.clearInterval = (timer: FakeTimer) => { scheduled.delete(timer); };
+        Date.now = () => currentTime;
+    },
+    reset() {
+        global.setTimeout = original.setTimeout;
+        global.setInterval = original.setInterval;
+        global.clearTimeout = original.clearTimeout;
+        global.clearInterval = original.clearInterval;
+        Date.now = original.now;
+        scheduled.clear();
+    },
+    tick(ms: number) {
+        const end = currentTime + ms;
+        while (true) {
+            let next: FakeTimer | undefined;
+            for (const timer of scheduled) {
+                if (timer.at <= end && (!next || timer.at < next.at)) next = timer;
+            }
+            if (!next) break;
+            currentTime = next.at;
+            if (next.interval) {
+                next.at += next.delay;
+            } else {
+                scheduled.delete(next);
+            }
+            next.callback(...next.args);
+        }
+        currentTime = end;
+    }
+};
+
 describe('serial port watchdog', () => {
     let ports: FakePort[];
     let failOpens: number;
@@ -46,7 +109,7 @@ describe('serial port watchdog', () => {
     const latest = () => ports[ports.length - 1];
 
     beforeEach(() => {
-        mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000_000 });
+        clock.enable();
         ports = [];
         received = [];
         failOpens = 0;
@@ -61,7 +124,7 @@ describe('serial port watchdog', () => {
     afterEach(() => {
         serial.stop();
         serial.setPortFactory();
-        mock.timers.reset();
+        clock.reset();
         delete process.env.POOL_SERIAL_SILENCE_MS;
     });
 
@@ -78,7 +141,7 @@ describe('serial port watchdog', () => {
         start();
         for (let n = 0; n < 12; n++) {
             latest().emit('data', KEEP_ALIVE);
-            mock.timers.tick(5000);
+            clock.tick(5000);
         }
         assert.equal(ports.length, 1);
         assert.equal(latest().closeCalls, 0);
@@ -88,12 +151,12 @@ describe('serial port watchdog', () => {
     it('closes and reopens a port that goes silent', () => {
         start();
         latest().emit('data', KEEP_ALIVE);
-        mock.timers.tick(9000);
+        clock.tick(9000);
         assert.equal(ports.length, 1, 'not yet');
-        mock.timers.tick(4000);
+        clock.tick(4000);
         assert.equal(ports[0].closeCalls, 1, 'the silent port is closed');
         assert.equal(serial.isConnected(), false);
-        mock.timers.tick(2500);
+        clock.tick(2500);
         assert.equal(ports.length, 2, 'a new port is opened');
         assert.equal(ports[1].isOpen, true);
         assert.equal(ports[1].options.path, '/dev/fake');
@@ -102,8 +165,8 @@ describe('serial port watchdog', () => {
 
     it('is connected again once the reopened port delivers', () => {
         start();
-        mock.timers.tick(15000);
-        mock.timers.tick(2500);
+        clock.tick(15000);
+        clock.tick(2500);
         assert.equal(serial.isConnected(), false, 'open, but nothing heard yet');
         latest().emit('data', KEEP_ALIVE);
         assert.equal(serial.isConnected(), true);
@@ -111,31 +174,31 @@ describe('serial port watchdog', () => {
 
     it('waits twice as long after a reopen that brought no data, and resets once data arrives', () => {
         start();
-        mock.timers.tick(12000); // first silence at 10s
-        mock.timers.tick(2500);
+        clock.tick(12000); // first silence at 10s
+        clock.tick(2500);
         assert.equal(ports.length, 2);
-        mock.timers.tick(12000); // 10s would have been enough before
+        clock.tick(12000); // 10s would have been enough before
         assert.equal(ports[1].closeCalls, 0, 'now waits 20s');
-        mock.timers.tick(10000);
+        clock.tick(10000);
         assert.equal(ports[1].closeCalls, 1);
-        mock.timers.tick(2500);
+        clock.tick(2500);
         assert.equal(ports.length, 3);
         latest().emit('data', KEEP_ALIVE);
-        mock.timers.tick(12000);
+        clock.tick(12000);
         assert.equal(ports[2].closeCalls, 1, 'back to 10s after hearing from the controller');
     });
 
     it('honours POOL_SERIAL_SILENCE_MS, and 0 turns the watchdog off', () => {
         process.env.POOL_SERIAL_SILENCE_MS = '4000';
         start();
-        mock.timers.tick(6000);
+        clock.tick(6000);
         assert.equal(ports[0].closeCalls, 1);
         serial.stop();
 
         process.env.POOL_SERIAL_SILENCE_MS = '0';
         ports.length = 0;
         start();
-        mock.timers.tick(10 * 60 * 1000);
+        clock.tick(10 * 60 * 1000);
         assert.equal(ports.length, 1);
         assert.equal(ports[0].closeCalls, 0);
     });
@@ -144,11 +207,11 @@ describe('serial port watchdog', () => {
         start();
         latest().emit('data', KEEP_ALIVE);
         latest().emit('close');
-        mock.timers.tick(2500);
+        clock.tick(2500);
         assert.equal(ports.length, 2);
 
         latest().emit('error', new Error('device unplugged'));
-        mock.timers.tick(2500);
+        clock.tick(2500);
         assert.equal(ports.length, 3);
     });
 
@@ -157,7 +220,7 @@ describe('serial port watchdog', () => {
         start();
         assert.equal(ports.length, 1);
         for (let n = 0; n < 3; n++) {
-            mock.timers.tick(2500);
+            clock.tick(2500);
         }
         assert.equal(ports.length, 4);
         assert.equal(latest().isOpen, true);
@@ -166,7 +229,7 @@ describe('serial port watchdog', () => {
     it('does not reopen after stop', () => {
         start();
         serial.stop();
-        mock.timers.tick(60000);
+        clock.tick(60000);
         assert.equal(ports.length, 1);
     });
 
@@ -174,8 +237,8 @@ describe('serial port watchdog', () => {
         start();
         latest().emit('data', KEEP_ALIVE);
         await serial.writeEvent(KEY_FRAME);
-        mock.timers.tick(13000);
-        mock.timers.tick(2500);
+        clock.tick(13000);
+        clock.tick(2500);
         latest().emit('data', KEEP_ALIVE);
         assert.deepEqual(latest().written, [], 'the stale key press is not sent on the new connection');
     });

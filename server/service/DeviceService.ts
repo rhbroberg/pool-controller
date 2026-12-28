@@ -2,9 +2,8 @@
 
 import { errorMessageOf } from '../types/domain';
 require('../config/config');
-const _ = require('lodash'); // eslint-disable-line no-unused-vars
+const _ = require('lodash');
 
-var { mongoose } = require('../mongoose'); // eslint-disable-line no-unused-vars
 var { Event } = require('../models/event');
 var utils = require('../utils/writer');
 const { panelLabels } = require('../protocol/events');
@@ -75,7 +74,7 @@ export async function getDeviceState(requestedId: any) {
  * limit Integer max number of records to return (optional)
  * returns List
  **/
-export async function getDevices(skip: any, limit: any) { // eslint-disable-line no-unused-vars
+export async function getDevices(_skip: any, _limit: any) {
     var examples: any = {};
     var indicators = [] as any[];
 
@@ -99,8 +98,8 @@ export async function getDevices(skip: any, limit: any) { // eslint-disable-line
  * deviceId String 
  * returns DeviceRegistrationInfo
  **/
-export function registerDevice(deviceId: any) { // eslint-disable-line no-unused-vars
-    return new Promise<any>(function(resolve, reject) { // eslint-disable-line no-unused-vars
+export function registerDevice(_deviceId: any) {
+    return new Promise<any>(function(resolve) {
         var examples: any = {};
         examples['application/json'] = {
             'id': '0729a580-2240-11e6-9eb5-0002a5d5c51b',

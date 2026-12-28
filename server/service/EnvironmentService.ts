@@ -89,8 +89,8 @@ export async function getPoolTemperature(poolId: any, date: any, limit: any) {
  * state String 
  * returns ApiResponse
  **/
-export function setHeaterState(poolId: any, state: any) { // eslint-disable-line no-unused-vars
-    return new Promise<any>(function(resolve, reject) { // eslint-disable-line no-unused-vars
+export function setHeaterState(_poolId: any, _state: any) {
+    return new Promise<any>(function(resolve) {
         var examples: any = {};
         examples['application/json'] = {
             'code': 0,
@@ -117,12 +117,6 @@ async function getMostRecentInfo(name: any, statuses: any) {
         });
     }
 }
-
-var controlCB; // eslint-disable-line no-unused-vars
-
-export function registerControlListener(cb: any) {
-    controlCB = cb;
-};
 
 /**
  *

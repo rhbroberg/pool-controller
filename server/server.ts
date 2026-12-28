@@ -10,11 +10,10 @@ const { FrameInterpreter, CHECK_SYSTEM_REASON } = require('./protocol/interprete
 const log4js = require('log4js');
 const yargs = require('yargs/yargs');
 const { hideBin } = require('yargs/helpers');
-const { PingEvent, StatusEvent, DisplayUpdateEvent, ControlEvent, MotorTelemetryEvent, UnidentifiedPingEvent, UnidentifiedStatusEvent, panelLabels } = require('./protocol/events'); // eslint-disable-line no-unused-vars
-const _ = require('lodash'); // eslint-disable-line no-unused-vars
+const { ControlEvent, panelLabels } = require('./protocol/events');
+const _ = require('lodash');
 const { EventFactory } = require('./protocol/eventfactory');
 const path = require('path');
-const environmentService = require('./service/EnvironmentService');
 const deviceService = require('./service/DeviceService');
 const panelService = require('./service/PanelService');
 const systemService = require('./service/SystemService');
@@ -47,7 +46,6 @@ const publicPath = path.join(__dirname, './public');
 var { initializeServer } = require('./index'); // route handler, courtesy of swagger.io
 var io: any;
 var replayStarted = false;
-var controlRequests: any[] = [];
 var controlVerification: any[] = [];
 // filter shutdown has been seen to take about a dozen status frames
 const CONTROL_VERIFY_STATUS_FRAMES = 40;
@@ -573,7 +571,7 @@ var currentWaterMode = (): string | undefined => {
     return isSwitchOn('pool') ? 'pool' : undefined;
 };
 
-var pressSpillover = (requestedBy: string) => {
+var pressSpillover = () => {
     var press = new ControlEvent();
     press.toggleControls(['spillover']);
     driver.writeEvent(stuff(press.payload()));
@@ -590,7 +588,7 @@ var advanceWaterMode = () => {
     } else if (mode !== waterModeRequest.lastMode) {
         waterModeRequest.lastMode = mode;
         waterModeRequest.statusFramesWaited = 0;
-        pressSpillover(waterModeRequest.requestedBy);
+        pressSpillover();
     } else if ((waterModeRequest.statusFramesWaited = (waterModeRequest.statusFramesWaited || 0) + 1) >= CONTROL_VERIFY_STATUS_FRAMES) {
         logger.warn(`controller did not reach water flow ${waterModeRequest.target} for ${waterModeRequest.requestedBy}; it is ${mode}`);
         waterModeRequest = undefined;
@@ -611,7 +609,7 @@ var waterModeListener = ((target: string, requestedBy: string) => {
         return mode;
     }
     waterModeRequest = { target: target, requestedBy: requestedBy, lastMode: mode, statusFramesWaited: 0 };
-    pressSpillover(requestedBy);
+    pressSpillover();
     return mode;
 });
 
@@ -651,7 +649,6 @@ if (argv.d === 'file') {
     logger.info('no new data forthcoming');
 }
 
-environmentService.registerControlListener(controlListener);
 deviceService.registerControlListener(controlListener);
 panelService.registerKeyListener(panelKeyListener);
 panelService.registerDisplaySource(() => latestDisplay);
@@ -728,7 +725,6 @@ systemService.registerResetListener(() => {
     heatPumpDisplay = false;
     heatPumpModeKnown = true;
     latestDisplay = undefined;
-    controlRequests = [];
     controlVerification = [];
     waterModeRequest = undefined;
     // the reset erased the settings along with everything else
