@@ -2622,3 +2622,8 @@ a.form-row .action-text {
     .database-backups .form-row { flex-wrap: wrap; gap: 8px; }
     body:has(.database-backups-bar) .topbar-leading .bar-button span { display: none; }
 }
+
+@media (max-width: 600px) {
+    body:has(.heating-estimates-bar) .topbar-leading .bar-button span { display: none; }
+    .heating-estimates .form-row { flex-wrap: wrap; gap: 8px; }
+}
