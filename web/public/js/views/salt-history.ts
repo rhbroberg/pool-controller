@@ -43,7 +43,7 @@ const tickLabel = (t: any, step: any) => {
 
 export const mountSaltHistory = (root: any, app: any, query: any) => {
     let now = Date.now();
-    let length = PRESETS[1].length;
+    let length = PRESETS[2].length;
     let start = now - length;
     // null once the window has been zoomed away from every preset: shown as Custom
     let preset: string | null = 'month';
@@ -435,7 +435,7 @@ export const mountSaltHistory = (root: any, app: any, query: any) => {
         const [yMin, yMax] = yDomain(points);
         const value = selected !== null ? valueAt(points, selected) : null;
         // a reading or two make too short a line to see
-        const dots = points.length < 3 ? points.map((sample) => ({ ...sample, color: COLOR })) : [];
+        const dots = points.length < 3 ? points.map((sample: any) => ({ ...sample, color: COLOR })) : [];
         if (value !== null) {
             dots.push({ t: selected, v: value, color: COLOR, r: 5 });
         }

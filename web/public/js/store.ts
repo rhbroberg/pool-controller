@@ -130,7 +130,7 @@ export class StatusStore {
     pollSleep: ((ms: number) => Promise<void>) | null | undefined;
     confirmationPollMs: number;
     isLive: boolean;
-    live: Pick<LiveConnection, 'start' | 'stop'> & {
+    live: Pick<LiveConnection, 'start' | 'stop'> & Partial<Pick<LiveConnection, 'isLive'>> & {
         onEvent: LiveConnection['onEvent'] | null;
         onStateChange: LiveConnection['onStateChange'] | null;
     } | null;
@@ -715,7 +715,7 @@ export class StatusStore {
         } catch (error) {
             await this.handleControlError(error, 'Sign in again to control equipment.', 'Your account can’t change equipment.');
         } finally {
-            const { [control.name]: _, ...rest } = this.pending; // eslint-disable-line no-unused-vars
+            const { [control.name]: _, ...rest } = this.pending;
             this.pending = rest;
             this.changed();
         }
@@ -746,7 +746,7 @@ export class StatusStore {
         } catch (error) {
             await this.handleControlError(error, 'Sign in again to control equipment.', 'Your account can’t change equipment.');
         } finally {
-            const { [task]: _, ...rest } = this.pendingTasks; // eslint-disable-line no-unused-vars
+            const { [task]: _, ...rest } = this.pendingTasks;
             this.pendingTasks = rest;
             this.changed();
         }

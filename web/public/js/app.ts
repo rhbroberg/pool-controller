@@ -53,7 +53,7 @@ const ROUTES: [RegExp, RouteHandler][] = [
 ];
 
 const client = new Client();
-const store = new StatusStore(client, {
+const store: StatusStore = new StatusStore(client, {
     live: new LiveConnection(liveUrl(location), {
         auth: () => store.credentials && store.credentials.token
     })

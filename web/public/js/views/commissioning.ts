@@ -91,8 +91,11 @@ export const watchCommissioning = (app: any) => {
     let dialog: any = null;
     return app.store.subscribe(() => {
         if (app.store.commissioning && !dialog) {
-            dialog = openCommissioning(app.store);
-            dialog.closed.then(() => { dialog = null; });
+            const opened = openCommissioning(app.store);
+            dialog = opened;
+            opened.result.then(() => {
+                if (dialog === opened) dialog = null;
+            });
         } else if (!app.store.commissioning && dialog) {
             dialog.close();
             dialog = null;
