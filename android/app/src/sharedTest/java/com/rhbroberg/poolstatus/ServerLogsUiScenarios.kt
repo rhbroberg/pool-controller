@@ -60,7 +60,11 @@ abstract class ServerLogsUiScenarios {
         FakeServerLogs.reset()
     }
 
-    private fun exists(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun logMatcher(text: String) =
+        if (Regex("(Pump cycle|New server log|Heater failure) \\d+").matches(text)) hasText(" $text", substring = true)
+        else hasText(text)
+
+    private fun exists(text: String) = compose.onAllNodes(logMatcher(text)).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitText(text: String) {
         compose.waitUntil(10_000) { exists(text) }
@@ -100,10 +104,10 @@ abstract class ServerLogsUiScenarios {
         compose.onNodeWithTag("server-logs-list").performScrollToIndex(50)
         compose.waitUntil(10_000) {
             runCatching {
-                compose.onNodeWithTag("server-logs-list").performScrollToNode(hasText("Pump cycle 69"))
+                compose.onNodeWithTag("server-logs-list").performScrollToNode(logMatcher("Pump cycle 69"))
             }.isSuccess
         }
-        compose.onNodeWithText("Pump cycle 69").assertExists()
+        compose.onNode(logMatcher("Pump cycle 69")).assertExists()
 
         compose.onNodeWithTag("server-logs-list").performScrollToIndex(0)
         compose.onNodeWithTag("server-logs-search").performTextReplacement("Heater")
@@ -127,20 +131,23 @@ abstract class ServerLogsUiScenarios {
     fun adminValidatesAndSavesRotation() {
         openLogs()
         compose.onNodeWithText("Log Rotation").performClick()
-        waitText("Save Rotation")
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("server-logs-size").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Save Rotation").assertDoesNotExist()
         compose.onNodeWithTag("server-logs-size").performTextReplacement("0")
-        compose.onNodeWithText("Save Rotation").assertIsNotEnabled()
+        compose.onNodeWithText("Done").performClick()
+        waitText("Enter a size from 1 to 100 MB and 1 to 20 log files.")
         compose.onNodeWithTag("server-logs-size").performTextReplacement("2")
         compose.onNodeWithTag("server-logs-files").performTextReplacement("3")
-        compose.onNodeWithText("Save Rotation").performClick()
+        compose.onNodeWithText("Done").performClick()
         waitText("Keep fewer log files?")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("server-logs-files").assertTextContains("3")
 
-        compose.onNodeWithText("Save Rotation").performClick()
-        compose.onNodeWithText("Save").performClick()
-        waitText("Log rotation saved.")
         compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Save").performClick()
+        waitGone("Done")
 
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Server Logs").performScrollTo().performClick()
@@ -161,7 +168,7 @@ abstract class ServerLogsUiScenarios {
     fun operatorCannotOpenServerLogsDirectly() {
         start(AccountRole.USER, "maintenance/logs")
         waitText("Administrator Access Required")
-        compose.onAllNodesWithText("Pump cycle 119").assertCountEquals(0)
+        compose.onAllNodes(logMatcher("Pump cycle 119")).assertCountEquals(0)
         compose.onAllNodesWithText("Log Rotation").assertCountEquals(0)
     }
 
@@ -170,6 +177,6 @@ abstract class ServerLogsUiScenarios {
         openLogs()
         compose.runOnUiThread { session!!.store!!.auth.forget() }
         waitText("Administrator Access Required")
-        compose.onAllNodesWithText("Pump cycle 119").assertCountEquals(0)
+        compose.onAllNodes(logMatcher("Pump cycle 119")).assertCountEquals(0)
     }
 }

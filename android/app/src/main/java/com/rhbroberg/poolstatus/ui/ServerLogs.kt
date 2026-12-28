@@ -23,11 +23,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -38,9 +42,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun ServerLogsScreen(session: SiteSession, nav: NavController) {
@@ -88,22 +91,34 @@ fun ServerLogsContent(store: StatusStore, onBack: () -> Unit) {
             Triple(last >= info.totalItemsCount - 2 && info.totalItemsCount > 0,
                 model.next, model.entries.size)
         }.distinctUntilChanged().collect { (atEnd, next, _) ->
-            if (atEnd && next != null && !model.following && !model.loading &&
+            if (atEnd && next != null && (!model.loading || model.following) &&
                 model.error == null && model.entries.isNotEmpty()) {
                 scope.launch { model.loadOlder() }
             }
         }
     }
+    var stickToTop by remember(model) { mutableStateOf(true) }
     LaunchedEffect(model, listState) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) ->
-                if (model.following && listState.isScrollInProgress && (index > 0 || offset > 100)) {
-                    model.changeFollowing(false)
-                }
+        var wasScrolling = false
+        snapshotFlow {
+            Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
+        }.collect { (index, offset, scrolling) ->
+            if (scrolling || wasScrolling) {
+                stickToTop = index == 0 || (index == 1 && offset <= 40)
+            } else if (index == 0 && offset == 0) {
+                stickToTop = true
             }
+            wasScrolling = scrolling
+        }
     }
-    LaunchedEffect(model.following, model.entries.firstOrNull()?.id) {
-        if (model.following) listState.scrollToItem(0)
+    LaunchedEffect(model.following) {
+        if (model.following) {
+            stickToTop = true
+            listState.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(model.entries.firstOrNull()?.id) {
+        if (model.following && stickToTop) listState.scrollToItem(0)
     }
 
     val allowed = model.canView
@@ -172,7 +187,7 @@ fun ServerLogsContent(store: StatusStore, onBack: () -> Unit) {
                                 )
                             }
                         }
-                        LogToggle("Color Code Log Levels", model.colored, "server-logs-colors") { model.colored = it }
+                        LogToggle("Color Code", model.colored, "server-logs-colors") { model.colored = it }
                         LogToggle("Follow", model.following, "server-logs-follow") { model.changeFollowing(it) }
                         Text("Newest First", style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -180,21 +195,29 @@ fun ServerLogsContent(store: StatusStore, onBack: () -> Unit) {
                 }
                 items(model.entries, key = { "log-${it.id}" }) { entry ->
                     Column(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        val line = buildAnnotatedString {
+                            append(logTime(entry.timestamp))
+                            append(" ")
+                            withStyle(SpanStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)) {
+                                append(entry.level.uppercase())
+                            }
+                            append(" ")
+                            append(entry.message.replace(Regex("\\r\\n|[\\n\\r\\u2028\\u2029]"), " "))
+                        }
+                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             Text(
-                                entry.level.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                line,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false,
                                 color = if (model.colored) logColor(entry.level) else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.testTag("server-log-level-${entry.id}").semantics {
                                     stateDescription = if (model.colored) "Color coded" else "Plain"
                                 }
                             )
-                            Text(logTime(entry.timestamp), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(entry.message, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
+                        HorizontalDivider(Modifier.padding(top = 4.dp))
                     }
                 }
                 item(key = "end") {
@@ -251,8 +274,14 @@ private fun RotationDialog(model: ServerLogsModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
     val rotation = model.rotation
+    val saveAndDismiss = {
+        scope.launch {
+            if (model.saveRotation()) onDismiss()
+        }
+        Unit
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!model.savingRotation) onDismiss() },
         title = { Text("Log Rotation") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -289,18 +318,24 @@ private fun RotationDialog(model: ServerLogsModel, onDismiss: () -> Unit) {
                         TextButton(onClick = { scope.launch { model.loadRotation() } }) { Text("Retry") }
                     }
                 }
-                if (model.rotationSaved) Text("Log rotation saved.")
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (model.reducesRetention) confirming = true else scope.launch { model.saveRotation() }
+                    when {
+                        model.savingRotation -> Unit
+                        rotation == null -> onDismiss()
+                        model.rotationValid &&
+                            model.sizeDraft.trim().toIntOrNull() == rotation.maxSizeMB &&
+                            model.filesDraft.trim().toIntOrNull() == rotation.maxFiles -> onDismiss()
+                        model.rotationValid && model.reducesRetention -> confirming = true
+                        else -> saveAndDismiss()
+                    }
                 },
-                enabled = model.rotationValid && !model.savingRotation
-            ) { Text(if (model.savingRotation) "Saving…" else "Save Rotation") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+                enabled = !model.savingRotation
+            ) { Text(if (model.savingRotation) "Saving…" else "Done") }
+        }
     )
     if (confirming) {
         AlertDialog(
@@ -310,7 +345,7 @@ private fun RotationDialog(model: ServerLogsModel, onDismiss: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
-                    scope.launch { model.saveRotation() }
+                    saveAndDismiss()
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } }
@@ -331,7 +366,9 @@ private fun logColor(level: String): Color {
     }
 }
 
+private val logTimeFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT)
+    .withZone(ZoneOffset.UTC)
+
 private fun logTime(timestamp: String): String = runCatching {
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withZone(ZoneId.systemDefault()).format(Instant.parse(timestamp))
+    logTimeFormat.format(Instant.parse(timestamp))
 }.getOrDefault(timestamp)

@@ -53,7 +53,13 @@ class StatusClient(
         base = base.trimEnd('/')
         val builder = "$base/$API_PATH/$path".toHttpUrlOrNull()?.newBuilder()
             ?: throw StatusClientError.InvalidAddress(serverAddress)
-        query.forEach { (k, v) -> builder.addQueryParameter(k, v) }
+        query.forEach { (k, v) ->
+            if (path == "maintenance/logs" && k == "levels") {
+                builder.addEncodedQueryParameter(k, URLEncoder.encode(v, "UTF-8").replace("+", "%20"))
+            } else {
+                builder.addQueryParameter(k, v)
+            }
+        }
         return builder.build().toString()
     }
 

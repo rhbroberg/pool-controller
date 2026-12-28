@@ -119,6 +119,7 @@ class ServerLogsTests {
         model.changeLevels(setOf("error", "warn"))
         assertEquals("pump + filter & heater", last("search"))
         assertEquals("warn,error", last("levels"))
+        assertTrue(logs().last().requestUrl!!.encodedQuery!!.contains("levels=warn%2Cerror"))
         assertNull(last("before"))
         assertEquals(listOf("20", "19"), model.entries.map { it.id })
     }
@@ -149,7 +150,7 @@ class ServerLogsTests {
         task.cancelAndJoin()
 
         model.loadOlder()
-        assertFalse(model.following)
+        assertTrue(model.following)
         assertEquals("9", model.entries.last().id)
 
         reset = true

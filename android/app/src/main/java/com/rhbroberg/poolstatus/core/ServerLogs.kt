@@ -92,6 +92,7 @@ class ServerLogsModel(private val store: StatusStore) {
     private var rotationGeneration = 0
     private var identity = store.serverLogIdentity()
     private var followingRequest = false
+    private var loadedOlder = false
 
     val canView get() = store.auth.isAdmin && !denied
     val rotationValid get() = rotation?.accepts(sizeDraft, filesDraft) == true
@@ -171,6 +172,7 @@ class ServerLogsModel(private val store: StatusStore) {
             val page = store.serverLogs(query())
             if (current(started)) {
                 entries = page.entries
+                loadedOlder = false
                 next = page.next
                 followCursor = page.follow
             }
@@ -197,9 +199,14 @@ class ServerLogsModel(private val store: StatusStore) {
 
     suspend fun loadOlder() {
         synchronize()
+        if (next == null || !canView) return
+        val initial = generation
+        while (loading && followingRequest) {
+            delay(50)
+            if (initial != generation) return
+        }
         val cursor = next ?: return
         if (!canView) return
-        if (following) stopFollowing()
         if (loading) return
         val started = generation
         loading = true
@@ -208,6 +215,7 @@ class ServerLogsModel(private val store: StatusStore) {
             if (current(started)) {
                 val known = entries.map { it.id }.toSet()
                 entries = entries + page.entries.filter { it.id !in known }
+                loadedOlder = true
                 next = page.next
                 error = null
             }
@@ -222,7 +230,10 @@ class ServerLogsModel(private val store: StatusStore) {
 
     fun changeFollowing(on: Boolean) {
         synchronize()
-        if (on) following = canView else stopFollowing()
+        if (on) {
+            loadedOlder = false
+            following = canView
+        } else stopFollowing()
     }
 
     private fun stopFollowing() {
@@ -258,7 +269,7 @@ class ServerLogsModel(private val store: StatusStore) {
             val known = entries.map { it.id }.toSet()
             val added = page.entries.filter { it.id !in known }
             if (added.isNotEmpty()) entries = added + entries
-            if (entries.size > MAXIMUM_DISPLAYED) {
+            if (entries.size > MAXIMUM_DISPLAYED && !loadedOlder) {
                 entries = entries.take(MAXIMUM_DISPLAYED)
                 next = entries.last().id
             }
@@ -300,12 +311,12 @@ class ServerLogsModel(private val store: StatusStore) {
         }
     }
 
-    suspend fun saveRotation() {
+    suspend fun saveRotation(): Boolean {
         synchronize()
-        if (!canView || savingRotation) return
+        if (!canView || savingRotation) return false
         if (!rotationValid) {
             rotationError = "Enter a size from 1 to 100 MB and 1 to 20 log files."
-            return
+            return false
         }
         val started = rotationGeneration
         savingRotation = true
@@ -317,6 +328,7 @@ class ServerLogsModel(private val store: StatusStore) {
                 show(result)
                 rotationSaved = true
                 reload()
+                return started == rotationGeneration
             }
         } catch (e: CancellationException) {
             throw e
@@ -325,6 +337,7 @@ class ServerLogsModel(private val store: StatusStore) {
         } finally {
             if (started == rotationGeneration) savingRotation = false
         }
+        return false
     }
 
     private fun show(result: ServerLogRotation) {
