@@ -316,13 +316,13 @@ class StatusClient(
             }
         }
         return backupTransfer("POST", "maintenance/backups/upload", token, body) { response ->
-            PoolJson.decodeFromString<DatabaseRestoreResult>(response.body?.string().orEmpty())
+            PoolJson.decodeFromString<DatabaseRestoreResult>(response.body.string())
         }
     }
 
     suspend fun downloadDatabaseBackup(id: String, token: String, openOutput: () -> java.io.OutputStream) {
         backupTransfer("GET", "maintenance/backups/${path(id)}/download", token, null) { response ->
-            val input = response.body?.byteStream() ?: throw StatusClientError.BadResponse()
+            val input = response.body.byteStream()
             openOutput().use { output -> input.copyTo(output) }
         }
     }
@@ -350,7 +350,7 @@ class StatusClient(
             when (response.code) {
                 in 200..299 -> receive(response)
                 else -> {
-                    val data = response.body?.string().orEmpty()
+                    val data = response.body.string()
                     val message = runCatching { PoolJson.decodeFromString<ServerMessage>(data).message }.getOrNull()
                     if (response.code == 401) throw StatusClientError.Unauthorized(message)
                     throw StatusClientError.Server(response.code, message)
@@ -423,7 +423,7 @@ class StatusClient(
             .build()
         try {
             client.newCall(request).execute().use { response ->
-                val data = response.body?.string().orEmpty()
+                val data = response.body.string()
                 val message = runCatching { PoolJson.decodeFromString<ServerMessage>(data).message }.getOrNull()
                 when (response.code) {
                     in 200..299 -> data
@@ -438,7 +438,7 @@ class StatusClient(
         }
     }
 
-    private fun path(value: String) = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+    private fun path(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     private fun deviceSerial(device: HeatingDevice) = if (device == HeatingDevice.HEATER1) "heater1" else "heatpump"
     private fun jsonString(value: String) = PoolJson.encodeToString(value)
 

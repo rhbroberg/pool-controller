@@ -40,7 +40,7 @@ fun PoolStatusRoot(session: SiteSession) {
 
     LaunchedEffect(session.pendingGuest) {
         session.pendingGuest?.let { link ->
-            runCatching { session.open(link) }
+            val _ = runCatching { session.open(link) }
             session.pendingGuest = null
         }
     }

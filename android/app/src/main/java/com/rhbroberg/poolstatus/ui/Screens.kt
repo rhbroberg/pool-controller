@@ -1,9 +1,9 @@
 package com.rhbroberg.poolstatus.ui
 
+import androidx.core.net.toUri
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -377,6 +377,7 @@ fun AddSiteScreen(session: SiteSession, onDone: () -> Unit, onCancel: () -> Unit
 @Composable
 fun SignInScreen(session: SiteSession) {
     val store = session.store ?: return
+    val state by store.state.collectAsState()
     var name by remember { mutableStateOf(session.openSite?.accountName.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -401,7 +402,7 @@ fun SignInScreen(session: SiteSession) {
                 Icon(Icons.Default.Pool, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(8.dp))
                 Text(session.openSite?.name ?: "Pool", style = MaterialTheme.typography.headlineSmall)
-                Text(ServerAddress.display(store.state.value.serverAddress), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ServerAddress.display(state.serverAddress), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (store.auth.signInExpired) {
                 ErrorCard("Your sign-in is no longer valid. Sign in again.")
@@ -434,7 +435,7 @@ fun SignInScreen(session: SiteSession) {
             }
             choices.providers.forEach { provider ->
                 OutlinedButton(onClick = {
-                    CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(store.client.signInUrl(provider.id)))
+                    CustomTabsIntent.Builder().build().launchUrl(context, store.client.signInUrl(provider.id).toUri())
                 }, modifier = Modifier.fillMaxWidth()) { Text("Sign in with ${provider.displayName}") }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -582,7 +583,7 @@ fun DashboardScreen(session: SiteSession, nav: NavController) {
                                     onSchedule = if (task == PoolTask.SPA_PREHEAT) ({ scheduleOpen = true }) else null
                                 )
                             }
-                            if (tasks.dark || store.state.value.isOn(EquipmentControl.named(ReadingName.lights)!!) || store.state.value.isOn(EquipmentControl.named(ReadingName.yardLights)!!)) {
+                            if (tasks.dark || state.isOn(EquipmentControl.named(ReadingName.lights)!!) || state.isOn(EquipmentControl.named(ReadingName.yardLights)!!)) {
                                 listOf(ReadingName.lights, ReadingName.yardLights).mapNotNull { EquipmentControl.named(it) }.forEach { control ->
                                     if (tasks.dark || state.isOn(control)) {
                                         LightTaskRow(
@@ -928,13 +929,14 @@ private fun EquipmentTile(
             if (pending != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         }
         if (chlorinatorStore != null) {
+            val chlorinatorState by chlorinatorStore.state.collectAsState()
             val value = ChlorinatorSaves.value(chlorinatorStore)
             val saving = ChlorinatorSaves.pending(chlorinatorStore) != null
             Column(
                 Modifier.padding(end = 6.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(LocalPoolPalette.current.fill)
-                    .clickable(enabled = chlorinatorStore.state.value.isConnected, onClickLabel = "Chlorinator Setpoint", role = androidx.compose.ui.semantics.Role.Button, onClick = onChlorinator)
+                    .clickable(enabled = chlorinatorState.isConnected, onClickLabel = "Chlorinator Setpoint", role = androidx.compose.ui.semantics.Role.Button, onClick = onChlorinator)
                     .chlorinatorSemantics(value)
                     .widthIn(min = 36.dp)
                     .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -966,7 +968,7 @@ fun ThermostatScreen(session: SiteSession, water: WaterBody, nav: NavController)
     val range = heating?.range ?: 65..104
     var linked by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(true) }
     var device by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(HeatingDevice.HEATER1) }
-    var drafts by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf(hashMapOf<String, Int>()) }
+    var drafts by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf<Map<String, Int>>(hashMapOf()) }
     var draftToken by androidx.compose.runtime.saveable.rememberSaveable(store, water) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val reading = state.measurement(water.temperatureName)
@@ -1364,6 +1366,7 @@ fun EventLogScreen(session: SiteSession, nav: NavController) {
 @Composable
 fun SettingsScreen(session: SiteSession, nav: NavController) {
     val store = session.store ?: return
+    val state by store.state.collectAsState()
     var info by remember { mutableStateOf<com.rhbroberg.poolstatus.core.SystemInfo?>(null) }
     LaunchedEffect(store) { info = store.systemInfo() }
     Scaffold(
@@ -1379,7 +1382,7 @@ fun SettingsScreen(session: SiteSession, nav: NavController) {
             SectionLabel("Pool")
             GroupedBlock {
                 Text(session.openSite?.name ?: "Pool", style = MaterialTheme.typography.titleMedium)
-                Text(ServerAddress.display(store.state.value.serverAddress), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ServerAddress.display(state.serverAddress), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { nav.navigate("site-editor") }) { Text("Edit Pool") }
             }
             SectionLabel("Account")
@@ -1535,7 +1538,7 @@ fun MaintenanceScreen(session: SiteSession, nav: NavController) {
                 jobs.forEach { job ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(job.title)
-                        TextButton(onClick = { scope.launch { runCatching { store.runJob(job.name); jobs = store.maintenanceJobs() } } }) { Text("Run") }
+                        TextButton(onClick = { scope.launch { val _ = runCatching { store.runJob(job.name); jobs = store.maintenanceJobs() } } }) { Text("Run") }
                     }
                 }
             }
@@ -1553,11 +1556,11 @@ fun MaintenanceScreen(session: SiteSession, nav: NavController) {
         }
     }
     if (confirmRestart) AlertDialog(onDismissRequest = { confirmRestart = false }, confirmButton = {
-        TextButton(onClick = { scope.launch { runCatching { store.restartServer() }; confirmRestart = false } }) { Text("Restart") }
+        TextButton(onClick = { scope.launch { val _ = runCatching { store.restartServer() }; confirmRestart = false } }) { Text("Restart") }
     }, dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("Cancel") } },
         title = { Text("Restart the server?") }, text = { Text("The server will go away for a moment.") })
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, confirmButton = {
-        TextButton(onClick = { scope.launch { runCatching { message = store.factoryReset() }; confirmReset = false } }) { Text("Factory Reset") }
+        TextButton(onClick = { scope.launch { val _ = runCatching { message = store.factoryReset() }; confirmReset = false } }) { Text("Factory Reset") }
     }, dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         title = { Text("Factory reset?") }, text = { Text("This erases history and accounts.") })
 }

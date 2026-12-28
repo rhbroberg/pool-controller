@@ -13,8 +13,8 @@ an in-process pretend server, as the iOS UI tests do.
 
 ## Build
 
-Gradle 8.10 needs JDK 17–22. Android Studio’s current JBR is newer, so point `JAVA_HOME` at
-Homebrew OpenJDK 22 when building from the command line:
+The app builds with Gradle 9.9.4, Android Gradle Plugin 9.5.3, and Android SDK 37. To build from
+the command line with Homebrew OpenJDK 22, set:
 
     export JAVA_HOME="/opt/homebrew/opt/openjdk@22"
     export ANDROID_HOME="$HOME/Library/Android/sdk"

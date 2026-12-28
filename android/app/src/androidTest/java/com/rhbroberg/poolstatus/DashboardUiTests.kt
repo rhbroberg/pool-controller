@@ -91,7 +91,7 @@ class DashboardUiTests {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("How the Pool Is Timed").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onAllNodesWithText("Learned from history", substring = true).fetchSemanticsNodes().isNotEmpty()
+        check(compose.onAllNodesWithText("Learned from history", substring = true).fetchSemanticsNodes().isNotEmpty())
         check(compose.onAllNodesWithText("By rule", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
