@@ -61,6 +61,8 @@ struct ServerLogsTests {
 
         let url = try server.client.url(for: "maintenance/logs", query: [URLQueryItem(name: "search", value: "a+b")])
         #expect(url.absoluteString.contains("search=a%2Bb"))
+        let filtered = try server.client.url(for: "maintenance/logs", query: [URLQueryItem(name: "levels", value: "warn,error")])
+        #expect(filtered.absoluteString.contains("levels=warn%2Cerror"))
     }
 
     @Test("continues past an empty filtered batch")
@@ -80,7 +82,7 @@ struct ServerLogsTests {
         #expect(model.entries.map(\.id) == ["5"])
     }
 
-    @Test("follows new entries, resets stale cursors and stops for older logs")
+    @Test("follows new entries, resets stale cursors and keeps following while loading older logs")
     func following() async {
         let mode = Shared("new")
         let server = StubServer { _, path, query in
@@ -113,7 +115,7 @@ struct ServerLogsTests {
         #expect(model.next == "20")
 
         await model.loadOlder(store: store)
-        #expect(!model.following)
+        #expect(model.following)
         #expect(model.entries.last?.id == "1")
 
         mode.value = "reset"
