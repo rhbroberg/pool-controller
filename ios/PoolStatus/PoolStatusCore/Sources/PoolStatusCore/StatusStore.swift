@@ -199,6 +199,59 @@ public final class StatusStore {
         HeatingDevice(controlName: control.name).flatMap { heating?.device($0) }
     }
 
+    /// Whether a pump sends water to `body` and its heating estimate hasn't arrived yet.
+    public func isEstimating(_ body: WaterBody) -> Bool {
+        let on = { (name: ReadingName) in self.reading(named: name)?.isOn == true }
+        let target: WaterBody?
+        if on(.spaFilter) {
+            target = .spa
+        } else if on(.filter) {
+            target = waterMode == .spa ? .spa : .pool
+        } else {
+            target = nil
+        }
+        guard target == body else {
+            return false
+        }
+        if let estimate = heating?.estimate, estimate.body == body {
+            if (estimate.status == .ready && estimate.readyText() != nil) || estimate.status == .unreachable {
+                return false
+            }
+        }
+        if body == .spa {
+            let preheating = pendingTasks[.spaPreheat] == true && (tasks?.scheduledPreheat == nil || tasks?.spaPreheat == true)
+            if preheating || pendingTasks[.spaParty] == true {
+                return true
+            }
+        }
+        let temperatureReading = reading(named: body.temperatureName)
+        return HeatingDevice.allCases.contains { source in
+            let device = heating?.device(source)
+            let mode: StatusReading?
+            if source == .heater1 {
+                mode = reading(named: .heaterMode)
+            } else {
+                mode = reading(named: .heatPumpMode) ?? reading(named: .heatPump)
+            }
+            let enabled = device?.enabled ?? mode?.isOn
+            if enabled == false {
+                return false
+            }
+            let current = device?.body == body
+            let temperature: Double?
+            if let temperatureReading {
+                temperature = temperatureReading.value > 0 ? temperatureReading.value : nil
+            } else {
+                temperature = current ? device?.temperature : nil
+            }
+            let setpoint = (current ? device?.setpoint : nil) ?? heating?.setpoint(source, for: body)
+            guard let temperature, let setpoint else {
+                return true
+            }
+            return temperature < Double(setpoint)
+        }
+    }
+
     // MARK: Connecting
 
     /// Keeps `address` once a server there answers with the public sign-in choices.
