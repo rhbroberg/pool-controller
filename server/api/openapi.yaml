@@ -791,6 +791,7 @@ paths:
           in: query
           required: false
           description: comma-separated levels to include; all levels when omitted
+          allowReserved: true
           schema:
             type: string
             example: warn,error
