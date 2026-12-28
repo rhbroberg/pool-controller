@@ -16,6 +16,7 @@ import { mountEventLog } from './views/event-log.js';
 import { mountAccounts, mountAccountDetail } from './views/accounts.js';
 import { mountMaintenance } from './views/maintenance.js';
 import { mountReprocess } from './views/reprocess.js';
+import { mountHeatingEstimates } from './views/heating-estimates.js';
 import { mountServerLogs } from './views/server-logs.js';
 import { mountDatabaseBackups } from './views/database-backups.js';
 import { watchCommissioning } from './views/commissioning.js';
@@ -44,6 +45,7 @@ const ROUTES: [RegExp, RouteHandler][] = [
     [/^accounts$/, (root, app) => mountAccounts(root, app)],
     [/^accounts\/(.+)$/, (root, app, [name]) => mountAccountDetail(root, app, decodeURIComponent(name))],
     [/^maintenance$/, (root, app) => mountMaintenance(root, app)],
+    [/^maintenance\/heating-estimates$/, (root, app) => mountHeatingEstimates(root, app)],
     [/^maintenance\/reprocess$/, (root, app) => mountReprocess(root, app)],
     [/^maintenance\/logs$/, (root, app) => mountServerLogs(root, app)],
     [/^maintenance\/backups$/, (root, app) => mountDatabaseBackups(root, app)],

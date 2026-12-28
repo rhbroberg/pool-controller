@@ -296,6 +296,41 @@ data class StatusUi(
             else -> WaterMode.POOL
         }
     fun pumpRunning(body: WaterBody) = reading(body.pump)?.isOn == true
+    /** Whether a pump sends water to [body] and its heating estimate hasn't arrived yet. */
+    fun isEstimating(body: WaterBody): Boolean {
+        val on = { name: ReadingName -> reading(name)?.isOn == true }
+        val target = when {
+            on(ReadingName.spaFilter) -> WaterBody.SPA
+            on(ReadingName.filter) -> if (waterMode == WaterMode.SPA) WaterBody.SPA else WaterBody.POOL
+            else -> null
+        }
+        if (target != body) return false
+        val estimate = heating?.estimate
+        if (estimate != null && estimate.body == body) {
+            if ((estimate.status == HeatingEstimate.Status.READY && estimate.readyAt != null) ||
+                estimate.status == HeatingEstimate.Status.UNREACHABLE) return false
+        }
+        if (body == WaterBody.SPA) {
+            val preheating = pendingTasks[PoolTask.SPA_PREHEAT] == true &&
+                (tasks?.scheduledPreheat == null || tasks.spaPreheat.on)
+            if (preheating || pendingTasks[PoolTask.SPA_PARTY] == true) return true
+        }
+        val temperatureReading = reading(body.temperatureName)
+        return HeatingDevice.entries.any { source ->
+            val device = heating?.device(source)
+            val mode = if (source == HeatingDevice.HEATER1) reading(ReadingName.heaterMode)
+                else reading(ReadingName.heatPumpMode) ?: reading(ReadingName.heatPump)
+            val enabled = device?.enabled ?: mode?.isOn
+            if (enabled == false) return@any false
+            val current = device?.body == body
+            val temperature = if (temperatureReading != null) {
+                temperatureReading.value.takeIf { it > 0 }
+            } else if (current) device.temperature else null
+            val setpoint = (if (current) device.setpoint else null) ?: heating?.setpoint(source, body)
+            temperature == null || setpoint == null || temperature < setpoint
+        }
+    }
+
     fun measurement(name: ReadingName): DashboardReading {
         val body = WaterBody.entries.find { it.temperatureName == name }
         return DashboardReading(name, name.displayName, name.format(reading(name)?.value), body?.let { !pumpRunning(it) } ?: false)

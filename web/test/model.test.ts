@@ -1,8 +1,9 @@
 // What the dashboard says about equipment, water flow and readings.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { EQUIPMENT, tileState, waterModeOf, measurement, weatherSummary, passwordProblem, passwordAcceptable, displayName, eventKindOf, signInOutcome, methodNames, aboutLine, TASKS, taskOn, scheduledPreheat, scheduleText, HEATING_SOURCES, rateBasis, bodyHeating, guestLink, accountNote } from '../public/js/model.js';
+import { EQUIPMENT, tileState, waterModeOf, measurement, weatherSummary, passwordProblem, passwordAcceptable, displayName, eventKindOf, signInOutcome, methodNames, aboutLine, TASKS, taskOn, scheduledPreheat, scheduleText, HEATING_SOURCES, rateBasis, bodyHeating, bodyEstimating, guestLink, accountNote } from '../public/js/model.js';
 import { appJoinURL } from '../public/js/views/join.js';
+import type { Reading } from '../public/js/types.js';
 
 const control = (name: any) => EQUIPMENT.find((c) => c.name === name);
 const reading = (name: any, value: any) => ({ name, category: 'status', value, timestamp: new Date() });
@@ -228,6 +229,38 @@ describe('heating on the temperature card', () => {
     it('is nothing while no pump runs, or before the server has said', () => {
         assert.equal(bodyHeating(heating({ target: null, status: null }) as any, 'spa', now), null);
         assert.equal(bodyHeating(null, 'spa', now), null);
+    });
+
+    it('says it is estimating from when a filter starts until the estimate arrives', () => {
+        const readings = (values: Record<string, number>): Reading[] =>
+            Object.entries(values).map(([name, value]) => ({ name, category: 'status', value, timestamp: null }));
+        const spa = readings({ aux14: 1, filter: 0, 'spa temp': 90 });
+        const pool = readings({ aux14: 0, filter: 1, pool: 1, 'pool temp': 75 });
+
+        assert.equal(bodyEstimating(null, spa, 'spa'), true);
+        assert.equal(bodyEstimating(null, pool, 'pool'), true);
+        assert.equal(bodyEstimating(null, pool, 'spa'), false);
+        assert.equal(bodyEstimating(null, spa, 'pool'), false);
+        assert.equal(bodyEstimating(null, readings({ aux14: 0, filter: 0 }), 'pool'), false);
+
+        const waiting = heating({ target: null, status: null });
+        assert.equal(bodyEstimating(waiting as any, spa, 'spa'), true);
+        assert.equal(bodyEstimating(heating({ status: 'noReading' }) as any, spa, 'spa'), true);
+        assert.equal(bodyEstimating(heating() as any, spa, 'spa'), false);
+        assert.equal(bodyEstimating(heating({ status: 'unreachable' }) as any, spa, 'spa'), false);
+
+        const unknown = heating({ status: null });
+        assert.equal(bodyEstimating(unknown as any, readings({ aux14: 1, 'spa temp': 0 }), 'spa'), true);
+        assert.equal(bodyEstimating(unknown as any, readings({ aux14: 1, 'spa temp': 102 }), 'spa'), false);
+
+        const off = heating({ status: null, heaterOn: false });
+        off.devices.heatpump.enabled = false;
+        assert.equal(bodyEstimating(off as any, spa, 'spa'), false);
+        assert.equal(bodyEstimating(off as any, spa, 'spa', true), true);
+
+        const toSpa = readings({ aux14: 0, filter: 1, pool: 1, spa: 1, 'spa temp': 90 });
+        assert.equal(bodyEstimating(null, toSpa, 'spa'), true);
+        assert.equal(bodyEstimating(null, toSpa, 'pool'), false);
     });
 });
 

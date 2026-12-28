@@ -142,6 +142,49 @@ export const bodyHeating = (heating: HeatingStatus | null | undefined, bodyId: s
     return { sources, setpoint: setpoints.length ? Math.max(...setpoints) : null, ready };
 };
 
+/**
+ * whether the water this body receives is waiting for an estimate: a pump sends water to it and
+ * a heat source is, or may still turn out to be, heating it toward its setpoint
+ **/
+export const bodyEstimating = (heating: HeatingStatus | null | undefined, readings: Reading[], bodyId: string, startingPreheat = false) => {
+    const find = (name: string) => readings.find((reading) => reading.name === name);
+    const target = isOn(find('aux14')) ? 'spa' : isOn(find('filter')) ? (waterModeOf(readings) === 'spa' ? 'spa' : 'pool') : null;
+    if (target !== bodyId) {
+        return false;
+    }
+    const estimate = heating?.estimate;
+    if (estimate && estimate.body === bodyId) {
+        if ((estimate.status === 'ready' && estimate.readyAt) || estimate.status === 'unreachable') {
+            return false;
+        }
+    }
+    if (bodyId === 'spa' && startingPreheat) {
+        return true;
+    }
+    const temperatureReading = find(bodyId === 'spa' ? 'spa temp' : 'pool temp');
+    const devices = heating?.devices || {};
+    return HEATING_DEVICES.some((source) => {
+        const device = devices[source.id];
+        const mode = find(source.id === 'heater1' ? 'heater1 mode' : 'valve4 mode')
+            || (source.id === 'heatpump' ? find('valve4') : undefined);
+        const enabled = typeof device?.enabled === 'boolean' ? device.enabled : mode ? isOn(mode) : null;
+        if (enabled === false) {
+            return false;
+        }
+        const current = Boolean(device && device.body === bodyId);
+        const temperature = temperatureReading
+            ? (temperatureReading.value > 0 ? temperatureReading.value : null)
+            : (current ? device?.temperature : null);
+        const setpoint = current && typeof device?.setpoint === 'number'
+            ? device.setpoint
+            : heating?.setpoints?.[bodyId]?.[source.id];
+        if (typeof temperature !== 'number' || typeof setpoint !== 'number') {
+            return true;
+        }
+        return temperature < setpoint;
+    });
+};
+
 export const setpointOf = (heating: HeatingStatus | null | undefined, deviceId: string, bodyId: string) =>
     heating?.setpoints?.[bodyId] ? heating.setpoints[bodyId][deviceId] : undefined;
 

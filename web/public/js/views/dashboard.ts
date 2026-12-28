@@ -3,7 +3,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { WATER_BODIES, bodyHeating, measurement, weatherSummary } from '../model.js';
+import { WATER_BODIES, bodyEstimating, bodyHeating, measurement, scheduledPreheat, weatherSummary } from '../model.js';
 import { relative, countdown } from '../format.js';
 import { topbar, barButton, navigate, spinner, renderer } from '../ui.js';
 import { accessNote, updateFooter } from './equipment.js';
@@ -82,11 +82,15 @@ export const mountDashboard = (root: any, app: any) => {
     };
 
     /** where a body of water is headed and by when, or that its pump is off */
-    const waterDetail = (water: any, heating: any) => {
+    const waterDetail = (water: any, heating: any, estimating: boolean) => {
         if (heating && heating.setpoint !== null) {
             return h('span', { class: 'water-detail', style: { '--tint': `var(--${heating.sources[0].control.tint})` } },
                 h('span', { class: 'target' }, icon('target'), `${heating.setpoint}°`),
-                heating.ready ? h('span', { class: 'ready' }, `by ${heating.ready}`) : null);
+                heating.ready ? h('span', { class: 'ready' }, `by ${heating.ready}`)
+                    : estimating ? h('span', { class: 'ready estimating' }, 'Estimating…') : null);
+        }
+        if (estimating) {
+            return h('span', { class: 'water-detail' }, h('span', { class: 'ready estimating' }, 'Estimating…'));
         }
         return h('span', { class: ['water-detail', 'pump-off', water.isDimmed ? '' : 'placeholder'] }, icon('pause'), 'Pump off');
     };
@@ -94,10 +98,16 @@ export const mountDashboard = (root: any, app: any) => {
     const waterColumn = (body: any) => {
         const water = measurement(store.readings, body.temperatureName);
         const heating = bodyHeating(store.heating, body.id);
+        const startingPreheat = (store.pendingTasks?.spaPreheat === true && !scheduledPreheat(store.tasks))
+            || store.pendingTasks?.spaParty === true;
+        const estimating = bodyEstimating(store.heating, store.readings, body.id, startingPreheat);
         const sources = heating ? heating.sources : [];
         const spoken = [water.title, water.value];
         if (heating && heating.setpoint !== null) {
             spoken.push(`heading for ${heating.setpoint}°${heating.ready ? ` by ${heating.ready}` : ''}`);
+        }
+        if (estimating) {
+            spoken.push('Estimating…');
         }
         spoken.push(...sources.map((source) => `${source.title} ${source.heating ? 'heating' : 'on'}`));
         // title opens the temperature graph; the number opens the thermostat
@@ -112,7 +122,7 @@ export const mountDashboard = (root: any, app: any) => {
                 }, icon(source.control!.icon, { filled: source.heating }))))),
             h('a', { class: 'water-setpoint', href: `#/thermostat/${body.id}`, title: 'Set the temperature', 'aria-label': spoken.join(', ') },
                 h('span', { class: ['water-value', water.isDimmed ? 'dimmed' : ''] }, water.value),
-                waterDetail(water, heating)));
+                waterDetail(water, heating, estimating)));
     };
 
     const temperatureCard = () => h('div', { class: 'card temperature-card' },

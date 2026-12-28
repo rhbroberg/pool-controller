@@ -135,7 +135,8 @@ struct StatusView: View {
         TemperatureCard(waters: WaterBody.allCases.map { body in
                             WaterStatus(body: body,
                                         reading: store.measurement(named: body.temperatureName),
-                                        heating: store.heating?.heating(of: body))
+                                        heating: store.heating?.heating(of: body),
+                                        isEstimating: store.isEstimating(body))
                         },
                         lastRefresh: store.lastRefresh,
                         isConnected: store.isConnected,

@@ -7,6 +7,7 @@ struct WaterStatus: Identifiable {
     let reading: DashboardReading
     /// The heater and heat pump at work on it; nil unless one is on and a pump sends water to it.
     let heating: BodyHeating?
+    var isEstimating = false
 
     var id: WaterBody { body }
 }
@@ -101,10 +102,18 @@ fileprivate struct WaterColumn: View {
                     Text("by \(ready)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else if water.isEstimating {
+                    Text("Estimating…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.8)
+        } else if water.isEstimating {
+            Text("Estimating…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         } else {
             Label("Pump off", systemImage: "pause.circle.fill")
                 .font(.caption)
@@ -123,8 +132,11 @@ fileprivate struct WaterColumn: View {
             parts += heating.sources.map { source in
                 source.isHeating ? String(localized: "\(source.device.title) heating") : String(localized: "\(source.device.title) on")
             }
-        } else if reading.isDimmed {
+        } else if reading.isDimmed && !water.isEstimating {
             parts.append(String(localized: "Pump off"))
+        }
+        if water.isEstimating {
+            parts.append(String(localized: "Estimating…"))
         }
         return parts.joined(separator: ", ")
     }

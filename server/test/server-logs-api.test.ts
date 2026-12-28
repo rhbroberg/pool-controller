@@ -68,6 +68,13 @@ describe('server logs REST API', () => {
         assert.ok(warnings.body.entries.length > 0);
         assert.ok(warnings.body.entries.every((entry: any) => entry.level === 'warn'));
 
+        for (const levels of ['warn,error', 'warn%2Cerror']) {
+            const multiple = await server.api('GET', `/maintenance/logs?levels=${levels}`, { token: admin });
+            assert.equal(multiple.status, 200, `${levels}: ${multiple.text}`);
+            assert.ok(multiple.body.entries.length > 0);
+            assert.ok(multiple.body.entries.every((entry: any) => ['warn', 'error'].includes(entry.level)));
+        }
+
         const listening = await server.api('GET', '/maintenance/logs?search=Your%20server%20is%20listening', { token: admin });
         assert.equal(listening.body.entries.length, 1);
         assert.match(server.output(), /Your server is listening/);

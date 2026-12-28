@@ -128,6 +128,7 @@ public final class ServerLogsModel {
     @ObservationIgnored private var rotationGeneration = 0
     @ObservationIgnored private var identity: String?
     @ObservationIgnored private var followingRequest = false
+    @ObservationIgnored private var loadedOlder = false
     @ObservationIgnored private let sleep: StatusStore.Sleep
 
     public init(sleep: @escaping StatusStore.Sleep = StatusStore.clockSleep) {
@@ -244,6 +245,7 @@ public final class ServerLogsModel {
             let page = try await store.serverLogs(query())
             guard current(started, store) else { return }
             entries = page.entries
+            loadedOlder = false
             next = page.next
             followCursor = page.follow
         } catch {
@@ -267,10 +269,17 @@ public final class ServerLogsModel {
 
     public func loadOlder(store: StatusStore) async {
         synchronize(store)
-        guard canView(store: store), let cursor = next else { return }
-        if following {
-            stopFollowing()
+        guard canView(store: store), next != nil else { return }
+        let initial = generation
+        while loading && followingRequest {
+            do {
+                try await Task.sleep(for: .milliseconds(50))
+            } catch {
+                return
+            }
+            guard initial == generation else { return }
         }
+        guard canView(store: store), let cursor = next else { return }
         guard !loading else { return }
         let started = generation
         loading = true
@@ -284,6 +293,7 @@ public final class ServerLogsModel {
             guard current(started, store) else { return }
             let known = Set(entries.map(\.id))
             entries += page.entries.filter { !known.contains($0.id) }
+            loadedOlder = true
             next = page.next
             errorMessage = nil
         } catch {
@@ -296,6 +306,7 @@ public final class ServerLogsModel {
     public func setFollowing(_ on: Bool, store: StatusStore) {
         synchronize(store)
         if on {
+            loadedOlder = false
             following = canView(store: store)
         } else {
             stopFollowing()
@@ -343,7 +354,7 @@ public final class ServerLogsModel {
             if !added.isEmpty {
                 entries = added + entries
             }
-            if entries.count > Self.maximumDisplayed {
+            if entries.count > Self.maximumDisplayed && !loadedOlder {
                 entries = Array(entries.prefix(Self.maximumDisplayed))
                 next = entries.last?.id
             }
@@ -386,14 +397,15 @@ public final class ServerLogsModel {
         }
     }
 
-    public func saveRotation(store: StatusStore) async {
+    @discardableResult
+    public func saveRotation(store: StatusStore) async -> Bool {
         synchronize(store)
-        guard canView(store: store), !savingRotation else { return }
+        guard canView(store: store), !savingRotation else { return false }
         guard rotationValid,
               let size = Int(sizeDraft.trimmingCharacters(in: .whitespaces)),
               let files = Int(filesDraft.trimmingCharacters(in: .whitespaces)) else {
             rotationError = "Enter a size from 1 to 100 MB and 1 to 20 log files."
-            return
+            return false
         }
         let started = rotationGeneration
         savingRotation = true
@@ -406,15 +418,17 @@ public final class ServerLogsModel {
         }
         do {
             let result = try await store.updateServerLogRotation(maxSizeMB: size, maxFiles: files)
-            guard started == rotationGeneration, canView(store: store), identity == store.serverLogIdentity else { return }
+            guard started == rotationGeneration, canView(store: store), identity == store.serverLogIdentity else { return false }
             show(result)
             rotationSaved = true
             await reload(store: store)
+            return started == rotationGeneration
         } catch {
             if started == rotationGeneration && (identity == store.serverLogIdentity || error is ServerLogError) {
                 fail(error, rotation: true)
             }
         }
+        return false
     }
 
     private func show(_ result: ServerLogRotation) {

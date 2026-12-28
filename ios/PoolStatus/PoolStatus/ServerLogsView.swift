@@ -8,6 +8,8 @@ struct ServerLogsView: View {
     @State private var model = ServerLogsModel()
     @State private var search = ""
     @State private var showingRotation = false
+    @State private var controlsVisible = true
+    @State private var visibleLogs: Set<String> = []
 
     private var identity: String {
         "\(store.serverAddress)\n\(store.auth.isAdmin)\n\(store.auth.credentials?.token ?? "")"
@@ -77,16 +79,20 @@ struct ServerLogsView: View {
             List {
                 controls
                     .id("server-logs-top")
+                    .onAppear { controlsVisible = true }
+                    .onDisappear { controlsVisible = false }
 
                 Section {
                     ForEach(model.entries) { entry in
                         row(entry)
                             .onAppear {
-                                if entry.id == model.entries.last?.id, !model.following,
+                                visibleLogs.insert(entry.id)
+                                if entry.id == model.entries.last?.id,
                                    model.next != nil, !model.loading, model.errorMessage == nil {
                                     Task { await model.loadOlder(store: store) }
                                 }
                             }
+                            .onDisappear { visibleLogs.remove(entry.id) }
                     }
                     end
                 } header: {
@@ -97,19 +103,13 @@ struct ServerLogsView: View {
             .refreshable {
                 await model.reload(store: store)
             }
-            .onChange(of: model.entries.first?.id) { _, _ in
-                if model.following {
+            .onChange(of: model.entries.first?.id) { previous, current in
+                if model.following && (controlsVisible || previous == nil ||
+                    previous.map { visibleLogs.contains($0) } == true ||
+                    current.map { visibleLogs.contains($0) } == true) {
                     proxy.scrollTo("server-logs-top", anchor: .top)
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 20).onChanged { value in
-                    if model.following && value.translation.height < -20 &&
-                        abs(value.translation.height) > abs(value.translation.width) {
-                        model.setFollowing(false, store: store)
-                    }
-                }
-            )
         }
     }
 
@@ -166,7 +166,7 @@ struct ServerLogsView: View {
             .accessibilityIdentifier("server-logs-levels")
             .menuActionDismissBehavior(.disabled)
 
-            Toggle("Color Code Log Levels", isOn: $model.colored)
+            Toggle("Color Code", isOn: $model.colored)
                 .accessibilityIdentifier("server-logs-colors")
             Toggle("Follow", isOn: Binding(
                 get: { model.following },
@@ -183,23 +183,29 @@ struct ServerLogsView: View {
     }
 
     private func row(_ entry: ServerLogEntry) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(entry.level.uppercased())
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.colored ? color(entry.level) : Color.primary)
-                    .accessibilityIdentifier("server-log-level-\(entry.id)")
-                    .accessibilityValue(model.colored ? "Color coded" : "Plain")
-                Spacer()
-                Text(entry.timestamp, format: .dateTime.month(.abbreviated).day().hour().minute().second())
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(verbatim: entry.message)
+        let timestamp = entry.timestamp.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let message = entry.message
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: .newlines)
+            .joined(separator: " ")
+        var level = AttributedString(entry.level.uppercased())
+        level.font = .system(.caption2, design: .monospaced).weight(.semibold)
+        var line = AttributedString(timestamp + " ")
+        line.append(level)
+        line.append(AttributedString(" " + message))
+
+        return ScrollView(.horizontal) {
+            Text(line)
                 .font(.system(.footnote, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(model.colored ? color(entry.level) : Color.primary)
                 .textSelection(.enabled)
+                .accessibilityIdentifier("server-log-level-\(entry.id)")
+                .accessibilityValue(model.colored ? "Color coded" : "Plain")
         }
-        .padding(.vertical, 2)
+        .scrollIndicators(.hidden)
+        .padding(.vertical, 0)
     }
 
     private func color(_ level: String) -> Color {
@@ -274,21 +280,6 @@ private struct ServerLogRotationView: View {
                         Text("The server starts a new log when the current one reaches this size (\(rotation.minimumSizeMB)–\(rotation.maximumSizeMB) MB). It keeps \(rotation.minimumFiles)–\(rotation.maximumFiles) logs, including the current one, and deletes older ones.")
                     }
                     .disabled(model.savingRotation)
-
-                    Section {
-                        Button(model.savingRotation ? "Saving…" : "Save Rotation") {
-                            if model.reducesRetention {
-                                confirming = true
-                            } else {
-                                Task { await model.saveRotation(store: store) }
-                            }
-                        }
-                        .disabled(model.savingRotation || !model.rotationValid)
-                        if model.rotationSaved {
-                            Text("Log rotation saved.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
                 } else if model.rotationError == nil {
                     ProgressView()
                 }
@@ -310,16 +301,43 @@ private struct ServerLogRotationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+                Button(model.savingRotation ? "Saving…" : "Done") {
+                    finish()
+                }
+                .disabled(model.savingRotation)
             }
         }
+        .interactiveDismissDisabled(model.savingRotation)
         .confirmationDialog("Keep fewer log files?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Save", role: .destructive) {
-                Task { await model.saveRotation(store: store) }
+                Task { await saveAndDismiss() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The server will delete the oldest log files beyond the new limit.")
+        }
+    }
+
+    private func finish() {
+        guard !model.savingRotation else { return }
+        guard model.canView(store: store), let rotation = model.rotation else {
+            dismiss()
+            return
+        }
+        if model.rotationValid,
+           Int(model.sizeDraft.trimmingCharacters(in: .whitespaces)) == rotation.maxSizeMB,
+           Int(model.filesDraft.trimmingCharacters(in: .whitespaces)) == rotation.maxFiles {
+            dismiss()
+        } else if model.rotationValid && model.reducesRetention {
+            confirming = true
+        } else {
+            Task { await saveAndDismiss() }
+        }
+    }
+
+    private func saveAndDismiss() async {
+        if await model.saveRotation(store: store) {
+            dismiss()
         }
     }
 }

@@ -287,9 +287,23 @@ describe('web server logs', () => {
         assert.deepEqual(ui.state.requests.at(-1).levels, []);
     });
 
+    it('shows each entry as a timestamp, level and message on one line', async () => {
+        const ui = await setup();
+        const rows = all(ui.root).filter((node) => node.nodeName === 'LI');
+        assert.equal(rows[0].textContent, '2026-12-27T12:00:00.000Z ERROR newest entry');
+        assert.equal(rows[1].textContent, '2026-12-27T12:00:00.000Z WARN middle entry');
+
+        ui.state.followEntries = [entry(4, 'first line\r\nsecond line\nthird line', 'error')];
+        const follow = toggle(ui.root, 'Follow');
+        follow.checked = true;
+        follow.dispatch('change');
+        await wait();
+        assert.equal(shown(ui.root)[0], 'first line second line third line');
+    });
+
     it('starts with plain text and turns colors on and off', async () => {
         const ui = await setup();
-        const colors = toggle(ui.root, 'Color Code Log Levels');
+        const colors = toggle(ui.root, 'Color Code');
         assert.equal(colors.checked, false);
         assert.equal(toggle(ui.root, 'Follow').checked, false);
         assert.doesNotMatch(logList(ui.root).getAttribute('class'), /colored/);
@@ -332,17 +346,30 @@ describe('web server logs', () => {
         assert.equal(ui.state.requests.length, stopped);
     });
 
-    it('stops following when the administrator scrolls back', async () => {
+    it('keeps following when the administrator scrolls back and loads older logs', async () => {
         const ui = await setup();
         const follow = toggle(ui.root, 'Follow');
         follow.checked = true;
         follow.dispatch('change');
         await wait();
         const list = logList(ui.root);
-        Object.assign(list, { scrollTop: 100, clientHeight: 100, scrollHeight: 1000 });
+        Object.assign(list, { scrollTop: 100, scrollLeft: 50, clientHeight: 100, scrollHeight: 1000 });
         list.dispatch('scroll');
         await wait();
-        assert.equal(toggle(ui.root, 'Follow').checked, false);
+        assert.equal(toggle(ui.root, 'Follow').checked, true);
+
+        list.scrollTop = 900;
+        list.dispatch('scroll');
+        await wait();
+        assert.equal(ui.state.requests.at(-1).before, '2');
+        assert.deepEqual(shown(ui.root), ['newest entry', 'middle entry', 'oldest entry']);
+        assert.equal(toggle(ui.root, 'Follow').checked, true);
+
+        ui.state.followEntries = [entry(4, 'new live entry')];
+        await wait(2100);
+        assert.deepEqual(shown(ui.root), ['new live entry', 'newest entry', 'middle entry', 'oldest entry']);
+        assert.equal(toggle(ui.root, 'Follow').checked, true);
+        assert.equal(list.scrollTop, 900);
     });
 
     it('saves rotation settings and confirms reducing retained logs', async () => {

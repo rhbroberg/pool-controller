@@ -565,6 +565,7 @@ public nonisolated struct StatusClient: Sendable {
         // servers read a bare + in a query as a space; a search may look for the character itself
         if path == "maintenance/logs", let encoded = components.percentEncodedQuery {
             components.percentEncodedQuery = encoded.replacingOccurrences(of: "+", with: "%2B")
+                .replacingOccurrences(of: ",", with: "%2C")
         }
         guard let url = components.url else {
             throw StatusClientError.invalidAddress(serverAddress)
