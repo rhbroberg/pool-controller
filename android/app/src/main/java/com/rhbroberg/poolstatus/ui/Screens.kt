@@ -677,12 +677,20 @@ private fun TemperatureCard(state: com.rhbroberg.poolstatus.core.StatusUi, nav: 
                         fontWeight = FontWeight.SemiBold,
                         color = if (reading.isDimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
+                    val estimating = state.isEstimating(body)
                     if (heating?.setpoint != null) {
                         Text(
-                            "→ ${heating.setpoint}°" + (heating.readyText?.let { "  by $it" } ?: ""),
+                            "→ ${heating.setpoint}°" + (heating.readyText?.let { "  by $it" }
+                                ?: if (estimating) "  Estimating…" else ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = PoolTint.orange,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    } else if (estimating) {
+                        Text(
+                            "Estimating…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Text(
