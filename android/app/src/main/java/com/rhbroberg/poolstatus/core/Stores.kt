@@ -1,16 +1,15 @@
 package com.rhbroberg.poolstatus.core
 
-import android.content.Context
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -39,35 +38,6 @@ class MemoryCredentialStore(private var saved: Credentials? = null) : Credential
     override fun delete() { saved = null }
 }
 
-class EncryptedCredentialStore(context: Context, private val key: String) : CredentialStore {
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        context,
-        "poolstatus.auth",
-        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
-
-    override fun load(): Credentials? {
-        val token = prefs.getString("$key.token", null) ?: return null
-        val name = prefs.getString("$key.name", null) ?: return null
-        val role = prefs.getString("$key.role", null)?.let { runCatching { AccountRole.valueOf(it) }.getOrNull() }
-        return Credentials(name, token, role)
-    }
-
-    override fun save(credentials: Credentials) {
-        prefs.edit()
-            .putString("$key.token", credentials.token)
-            .putString("$key.name", credentials.name)
-            .putString("$key.role", credentials.role?.name)
-            .apply()
-    }
-
-    override fun delete() {
-        prefs.edit().remove("$key.token").remove("$key.name").remove("$key.role").apply()
-    }
-}
-
 class PrefsCredentialStore(private val prefs: SharedPreferences, private val key: String) : CredentialStore {
     override fun load(): Credentials? {
         val token = prefs.getString("$key.token", null) ?: return null
@@ -76,12 +46,14 @@ class PrefsCredentialStore(private val prefs: SharedPreferences, private val key
         return Credentials(name, token, role)
     }
     override fun save(credentials: Credentials) {
-        prefs.edit().putString("$key.token", credentials.token)
-            .putString("$key.name", credentials.name)
-            .putString("$key.role", credentials.role?.name).apply()
+        prefs.edit {
+            putString("$key.token", credentials.token)
+                .putString("$key.name", credentials.name)
+                .putString("$key.role", credentials.role?.name)
+        }
     }
     override fun delete() {
-        prefs.edit().remove("$key.token").remove("$key.name").remove("$key.role").apply()
+        prefs.edit { remove("$key.token").remove("$key.name").remove("$key.role") }
     }
 }
 
@@ -222,7 +194,7 @@ class AuthSession(
 
     fun signOut() {
         credentials?.token?.let { token ->
-            CoroutineScope(Dispatchers.IO).launch { runCatching { client.signOut(token) } }
+            CoroutineScope(Dispatchers.IO).launch { val _ = runCatching { client.signOut(token) } }
         }
         forget()
         signInExpired = false
@@ -360,14 +332,25 @@ class StatusStore(
         auth.client = client
     }
 
+    private var activeScope: CoroutineScope? = null
+    private var activeReconnectSeconds = 30
+
     fun start(scope: CoroutineScope, reconnectSeconds: Int) {
+        activeScope = scope
+        activeReconnectSeconds = reconnectSeconds
         pollJob?.cancel()
         liveJob?.cancel()
         pollJob = scope.launch { poll(reconnectSeconds) }
         if (enableLive) liveJob = scope.launch { listen() }
     }
 
+    fun reconnect() {
+        val scope = activeScope ?: return
+        if (scope.isActive) start(scope, activeReconnectSeconds)
+    }
+
     fun stop() {
+        activeScope = null
         pollJob?.cancel()
         liveJob?.cancel()
         _state.update { it.copy(isLive = false) }
@@ -697,10 +680,10 @@ class SiteStore(private val prefs: SharedPreferences) {
     }
 
     private fun save() {
-        prefs.edit()
-            .putString("sites", PoolJson.encodeToString(sites.map { SavedSite(it.id, it.name, it.address, it.accountName) }))
-            .putString("activeSite", activeId)
-            .apply()
+        prefs.edit {
+            putString("sites", PoolJson.encodeToString(sites.map { SavedSite(it.id, it.name, it.address, it.accountName) }))
+                .putString("activeSite", activeId)
+        }
     }
 
     private fun loadSites(): List<Site> {

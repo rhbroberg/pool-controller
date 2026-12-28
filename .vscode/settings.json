@@ -8,5 +8,6 @@
     "coverage-gutters.coverageBaseDir": "{server,ios}/coverage",
     "coverage-gutters.coverageFileNames": ["lcov.info"],
     "coverage-gutters.showLineCoverage": true,
-    "coverage-gutters.showRulerCoverage": true
+    "coverage-gutters.showRulerCoverage": true,
+    "json.schemaDownload.enable": true
 }

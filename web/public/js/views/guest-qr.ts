@@ -45,7 +45,8 @@ export const qrDataUrl = (text: string) => {
  **/
 export const copyQr = async (account: { email: string; setupCode?: string | null }) => {
     const link = guestLink(location.origin, account);
-    const image = await (await fetch(qrDataUrl(link))).blob();
+    const png = atob(qrDataUrl(link).split(',')[1]);
+    const image = new Blob([Uint8Array.from(png, (c) => c.charCodeAt(0))], { type: 'image/png' });
     const text = new Blob([link], { type: 'text/plain' });
     const attempts: Array<Record<string, Blob>> = [{ 'image/png': image, 'text/plain': text }, { 'image/png': image }];
     if (typeof ClipboardItem === 'function') {

@@ -9,13 +9,13 @@
 //   node tools/find-servers.js --timeout 3000           wait longer for slow hosts (milliseconds)
 //
 // Exits 0 when it finds at least one server and 1 when it finds none.
-const os = require('os');
+const os: typeof import('os') = require('os');
 
 const API_BASE = '/rhbroberg/pool-api/1.0.0';
 // larger subnets would take minutes; those scan just the /24 around this machine
 const MAX_HOSTS = 1024;
 
-var argValue = (flag, fallback) => {
+var argValue = (flag: string, fallback?: string | number) => {
     const index = process.argv.indexOf(flag);
     return index === -1 ? fallback : process.argv[index + 1];
 };
@@ -24,12 +24,12 @@ const port = Number(argValue('--port', 3000));
 const timeoutMs = Number(argValue('--timeout', 1500));
 const concurrency = Number(argValue('--concurrency', 128));
 
-var toInt = (address) => address.split('.').reduce((n, octet) => ((n << 8) | Number(octet)) >>> 0, 0);
-var toAddress = (n) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join('.');
-var maskOf = (prefix) => (prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0);
-var prefixOf = (netmask) => toInt(netmask).toString(2).replace(/0/g, '').length;
+var toInt = (address: any) => address.split('.').reduce((n: any, octet: any) => ((n << 8) | Number(octet)) >>> 0, 0);
+var toAddress = (n: any) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join('.');
+var maskOf = (prefix: any) => (prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0);
+var prefixOf = (netmask: any) => toInt(netmask).toString(2).replace(/0/g, '').length;
 
-var subnet = (address, prefix, name) => {
+var subnet = (address: any, prefix: any, name: any) => {
     if (prefix < 32 && 2 ** (32 - prefix) - 2 > MAX_HOSTS) {
         console.log(`${name}: ${toAddress(toInt(address) & maskOf(prefix))}/${prefix} is too large; scanning the /24 around ${address}`);
         prefix = 24;
@@ -38,7 +38,7 @@ var subnet = (address, prefix, name) => {
     return { name, network, prefix, cidr: `${toAddress(network)}/${prefix}` };
 };
 
-var hostsIn = ({ network, prefix }) => {
+var hostsIn = ({ network, prefix }: any) => {
     if (prefix >= 31) {
         return [network, (network | ~maskOf(prefix)) >>> 0].map(toAddress);
     }
@@ -54,8 +54,8 @@ var localSubnets = () => {
     const subnets = new Map();
     Object.entries(os.networkInterfaces()).forEach(([name, addresses]) => {
         (addresses || [])
-            .filter((entry) => entry.family === 'IPv4' && !entry.internal)
-            .forEach((entry) => {
+            .filter((entry: any) => entry.family === 'IPv4' && !entry.internal)
+            .forEach((entry: any) => {
                 const found = subnet(entry.address, prefixOf(entry.netmask), name);
                 if (!subnets.has(found.cidr)) {
                     subnets.set(found.cidr, found);
@@ -65,7 +65,7 @@ var localSubnets = () => {
     return [...subnets.values()];
 };
 
-var givenSubnet = (cidr) => {
+var givenSubnet = (cidr: any) => {
     const match = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(cidr || '');
     if (!match || Number(match[2]) > 32) {
         console.error(`--subnet wants an address and prefix like 192.168.1.0/24, not ${cidr}`);
@@ -74,7 +74,7 @@ var givenSubnet = (cidr) => {
     return subnet(match[1], Number(match[2]), 'given');
 };
 
-var probe = async (host) => {
+var probe = async (host: any) => {
     try {
         const response = await fetch(`http://${host}:${port}${API_BASE}/auth/providers`, {
             signal: AbortSignal.timeout(timeoutMs)
@@ -82,7 +82,7 @@ var probe = async (host) => {
         if (!response.ok) {
             return undefined;
         }
-        const body = await response.json();
+        const body: any = await response.json();
         // shape of the public sign-in choices document
         return body && typeof body.passwordSignIn === 'boolean' && Array.isArray(body.providers)
             ? { host }
@@ -92,8 +92,8 @@ var probe = async (host) => {
     }
 };
 
-var scan = async (hosts) => {
-    const found = [];
+var scan = async (hosts: any) => {
+    const found: any[] = [];
     let next = 0;
     const worker = async () => {
         while (next < hosts.length) {

@@ -97,14 +97,14 @@ class ChlorinatorUiTests {
     }
 
     private fun setSlider(percent: Float) {
-        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(percent) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(percent) }
     }
 
     private fun waitForTarget(percent: Int) {
         compose.waitUntil(10_000) {
             val store = app.session.store
             store?.state?.value?.chlorinator?.setpoint == percent &&
-                store?.let { ChlorinatorSaves.pending(it) } == null
+                ChlorinatorSaves.pending(store) == null
         }
         compose.onNodeWithText("Chlorinator target $percent%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Chlorinator Setpoint, $percent%").performScrollTo().assertIsDisplayed()

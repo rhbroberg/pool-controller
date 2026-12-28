@@ -2,6 +2,7 @@ package com.rhbroberg.poolstatus.preview
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import com.rhbroberg.poolstatus.SiteSession
 import com.rhbroberg.poolstatus.core.AuthSession
 import com.rhbroberg.poolstatus.core.MemoryCredentialStore
@@ -23,7 +24,7 @@ object PreviewSupport {
 
     fun makeSession(app: Application): SiteSession {
         val prefs = app.getSharedPreferences("PoolStatusUITests", Context.MODE_PRIVATE)
-        if (reset || !seedSites && !seedExpired) prefs.edit().clear().apply()
+        if (reset || !seedSites && !seedExpired) prefs.edit { clear() }
         val sites = SiteStore(prefs)
         val http = FakePoolServer.client()
         if (seedSites && sites.sites.isEmpty()) {

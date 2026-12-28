@@ -418,9 +418,10 @@ data class GuestLink(val serverAddress: String, val name: String, val code: Stri
                 base = "${StatusClient.defaultScheme(base)}://$base"
             }
             base = base.trimEnd('/')
+            val urlEncoding = "UTF-8"
             val query = buildString {
-                append("name=${java.net.URLEncoder.encode(account.name, Charsets.UTF_8)}")
-                account.setupCode?.let { append("&code=${java.net.URLEncoder.encode(it, Charsets.UTF_8)}") }
+                append("name=${java.net.URLEncoder.encode(account.name, urlEncoding)}")
+                account.setupCode?.let { append("&code=${java.net.URLEncoder.encode(it, urlEncoding)}") }
             }
             return "$base/join?$query"
         }
@@ -430,8 +431,8 @@ data class GuestLink(val serverAddress: String, val name: String, val code: Stri
             return raw.split("&").mapNotNull {
                 val parts = it.split("=", limit = 2)
                 if (parts.isEmpty()) null
-                else java.net.URLDecoder.decode(parts[0], Charsets.UTF_8) to
-                    java.net.URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8)
+                else java.net.URLDecoder.decode(parts[0], "UTF-8") to
+                    java.net.URLDecoder.decode(parts.getOrElse(1) { "" }, "UTF-8")
             }.toMap()
         }
     }
@@ -466,8 +467,8 @@ sealed class SignInOutcome {
             val query = uri.rawQuery.orEmpty().split("&").mapNotNull {
                 val parts = it.split("=", limit = 2)
                 if (parts[0].isEmpty()) null
-                else java.net.URLDecoder.decode(parts[0], Charsets.UTF_8) to
-                    java.net.URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8)
+                else java.net.URLDecoder.decode(parts[0], "UTF-8") to
+                    java.net.URLDecoder.decode(parts.getOrElse(1) { "" }, "UTF-8")
             }.toMap()
             query["ticket"]?.let { return Ticket(it) }
             val provider = query["provider"] ?: "the service"

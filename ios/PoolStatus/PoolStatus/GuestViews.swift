@@ -299,7 +299,7 @@ private struct QRCameraView: UIViewControllerRepresentable {
 
 private final class QRCameraController: UIViewController, @preconcurrency AVCaptureMetadataOutputObjectsDelegate {
     /// Starting and stopping the session blocks, so it happens off the main thread.
-    private final class Capture: @unchecked Sendable {
+    private nonisolated final class Capture: @unchecked Sendable {
         let session = AVCaptureSession()
         let queue = DispatchQueue(label: "QRCameraController")
     }

@@ -56,7 +56,7 @@ export const openSetpoints = (app: any, device: any, onOpen?: (close: () => void
         }
     };
 
-    const render = (close: any) => {
+    const render = () => {
         const heating = store.heating;
         const range = heating ? [heating.minimum, heating.maximum] : DEFAULT_RANGE;
         const disabled = !store.canControl;

@@ -6,14 +6,26 @@ ARG CADDY_DNS_HE_VERSION=v1.2.2
 # requires that version itself
 ARG GO_X_NET_VERSION=v0.64.0
 ARG KLAUSPOST_COMPRESS_VERSION=v1.20.2
+ARG OTEL_VERSION=v1.47.0
+ARG CHI_VERSION=v5.5.0
 
 FROM caddy:${CADDY_VERSION}-builder AS builder
 ARG CADDY_DNS_HE_VERSION
 ARG GO_X_NET_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
+ARG OTEL_VERSION
+ARG CHI_VERSION
 RUN xcaddy build --with github.com/caddy-dns/he@${CADDY_DNS_HE_VERSION} \
     --replace golang.org/x/net=golang.org/x/net@${GO_X_NET_VERSION} \
-    --replace github.com/klauspost/compress=github.com/klauspost/compress@${KLAUSPOST_COMPRESS_VERSION}
+    --replace github.com/klauspost/compress=github.com/klauspost/compress@${KLAUSPOST_COMPRESS_VERSION} \
+    --replace go.opentelemetry.io/otel=go.opentelemetry.io/otel@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/metric=go.opentelemetry.io/otel/metric@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/sdk/metric=go.opentelemetry.io/otel/sdk/metric@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@${OTEL_VERSION} \
+    --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@${OTEL_VERSION} \
+    --replace github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@${CHI_VERSION}
 
 FROM caddy:${CADDY_VERSION}
 # musl's fix for CVE-2026-107891 is only in edge so far; take musl from there until the base's own
