@@ -1530,7 +1530,6 @@ fun MaintenanceScreen(session: SiteSession, nav: NavController) {
                 SectionLabel("History")
                 GroupedBlock {
                     Text("Keep Raw History  ${s.rawRetentionDays} days")
-                    s.heatingEstimateDisplay?.let { Text("Show Heating As  ${it.title}") }
                 }
             }
             SectionLabel("Jobs")
@@ -1632,7 +1631,8 @@ fun HeatingEstimatesScreen(session: SiteSession, nav: NavController) {
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(store) {
-        runCatching { state = store.heatingModel(); settings = store.serverSettings() }.onFailure { message = it.message }
+        runCatching { settings = store.serverSettings() }.onFailure { message = it.message }
+        runCatching { state = store.heatingModel() }.onFailure { message = it.message }
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -1644,6 +1644,12 @@ fun HeatingEstimatesScreen(session: SiteSession, nav: NavController) {
         }
     ) { padding ->
         Column(Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            settings?.heatingEstimateDisplay?.let {
+                GroupedBlock {
+                    Text("Show Heating As  ${it.title}")
+                    Text("How every app shows when the water will be warm: the time left, or the time of day it will be ready.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Text("How the Pool Is Timed", style = MaterialTheme.typography.titleMedium)
             GroupedBlock {
                 WaterBody.entries.forEach { body ->
