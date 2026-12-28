@@ -23,6 +23,22 @@ struct HeatingRulesSections: View {
 
     var body: some View {
         Group {
+            // a server too old to estimate doesn't say
+            if let display = settings?.heatingEstimateDisplay {
+                Section {
+                    Picker("Show Heating As", selection: Binding(
+                        get: { display },
+                        set: { choice in Task { await apply(.init(heatingEstimateDisplay: choice)) } })) {
+                        ForEach(HeatingEstimate.Display.allCases) { choice in
+                            Text(choice.title).tag(choice)
+                        }
+                    }
+                } header: {
+                    Text("Display")
+                } footer: {
+                    Text("How every app shows when the water will be warm: the time left, or the time of day it will be ready.")
+                }
+            }
             if let rules = settings?.heatingRules {
                 ForEach(WaterBody.allCases) { water in
                     Section {
