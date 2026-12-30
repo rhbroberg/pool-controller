@@ -280,7 +280,7 @@ private struct ThermostatDial: View {
     }
 }
 
-private struct DialTrack: Shape {
+nonisolated private struct DialTrack: Shape {
     var start: Angle
     var sweep: Angle
 
