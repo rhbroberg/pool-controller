@@ -75,6 +75,14 @@ describe('live updates', () => {
         assert.equal(typeof heating.minimum, 'number');
     });
 
+    it('pushes a fresh heating estimate after a setpoint changes', async () => {
+        const pushed = next('heating', (heating) => heating.setpoints?.pool?.heater1 === 83);
+        const changed = await server.api('PUT', '/heating/setpoints/pool/heater1/83', { token });
+        assert.equal(changed.status, 200, changed.text);
+        const heating = await pushed;
+        assert.equal(heating.setpoints.pool.heater1, 83);
+    });
+
     it('pushes a display reading when it changes', async () => {
         // the display may first report the mode it was already in
         const heaterMode = (payload: any) => payload.readings.some((entry: any) => entry.name === 'heater1 mode' && entry.value === 1);

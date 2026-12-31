@@ -279,6 +279,9 @@ var dispatchEvent = (buf: Buffer, wire = stuff(buf)) => {
                 saveSwitchState(stored.status, wire, 'info', timestamp, stored.message).then(() => liveService.readings(readings));
                 streamEvent('info', stored.status, timestamp);
             }
+            // Ambient and water temperature readings feed GET /heating's estimate. Publish a
+            // heating update when those inputs change, as well as the ordinary readings event.
+            heatingService.stateChanged();
             break;
         case 'StatusEvent':
             logger.debug('status: ', event.asString(), ';', event.prettyBits(1));

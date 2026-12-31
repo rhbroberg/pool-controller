@@ -180,6 +180,12 @@ struct LiveStatusTests {
         }
     }
 
+    private static func heating(temperature: Int, ambient: Int, minutes: Int) -> String {
+        let status = Fixture.heating().trimmingCharacters(in: .whitespacesAndNewlines)
+        let estimate = #"{"status":"ready","body":"pool","temperature":\#(temperature),"setpoint":84,"airTemperature":\#(ambient),"minutes":\#(minutes),"readyAt":"2026-11-07T23:00:00.000Z","sources":["heater1"],"display":"remaining","timeZone":"UTC"}"#
+        return String(status.dropLast()) + #", "estimate":\#(estimate)}"#
+    }
+
     @Test("joins the live updates, applies what they push, and polls less often meanwhile")
     func joins() async throws {
         let server = Self.server()
@@ -222,6 +228,32 @@ struct LiveStatusTests {
         try await until("pushed event-log row notifies listeners") { liveIds == ["live-1"] }
         #expect(store.latestLiveEvent?.summary == "Pressed the panel's plus key")
         #expect(store.liveEventsReceived == 1)
+    }
+
+    @Test("updates the displayed estimate when a live temperature change arrives")
+    func estimateChangesWithTemperature() async throws {
+        let server = Self.server()
+        let transport = FakeLiveTransport()
+        let store = server.makeStore(live: transport, sleep: Self.sleep(recording: Shared([])))
+        let polling = Task { await store.poll(reconnectSeconds: 30) }
+        defer { polling.cancel() }
+
+        try await until("the live updates are opened") { transport.sockets.count == 1 }
+        let socket = transport.sockets[0]
+        socket.push(Packet.open)
+        socket.push(Packet.welcome)
+        try await until("the store joins live updates") { store.isLive }
+
+        socket.push(#"42["heating",\#(Self.heating(temperature: 78, ambient: 60, minutes: 90))]"#)
+        try await until("the first estimate appears") { store.heating?.estimate?.temperature == 78 }
+        #expect(store.heating?.estimate?.summary() == "Pool ready in 1 h 30 min")
+
+        socket.push(#"42["heating",\#(Self.heating(temperature: 82, ambient: 68, minutes: 45))]"#)
+        try await until("the changed temperature and estimate appear") {
+            store.heating?.estimate?.temperature == 82 && store.heating?.estimate?.minutes == 45
+        }
+        #expect(store.heating?.estimate?.airTemperature == 68)
+        #expect(store.heating?.estimate?.summary() == "Pool ready in 45 min")
     }
 
     @Test("polls as usual again after losing the live updates, and reconnects")

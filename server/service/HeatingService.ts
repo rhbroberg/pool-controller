@@ -40,7 +40,12 @@ var memorySetpoints = () => {
 
 var setpoints = memorySetpoints();
 // { filter, spaFilter, waterMode, enabled: { heater1, heatpump }, heaterFiring, temperatures: { pool, spa }, ambient }
-var stateSource = () => ({ enabled: {} as Record<string, any>, temperatures: {} as Record<string, any>, heaterFiring: false as boolean });
+var stateSource: () => {
+    enabled: Record<string, any>;
+    temperatures: Record<string, any>;
+    heaterFiring: boolean;
+    ambient?: number;
+} = () => ({ enabled: {}, temperatures: {}, heaterFiring: false });
 var changeListeners = [] as Array<() => void>;
 
 /**
@@ -76,6 +81,7 @@ var notifyChanged = () => {
 // once after the server started, as the pump may have been running for hours already
 var targetSeen: any;
 var targetSince = null as any;
+var estimateInputs: string | undefined;
 
 var settleMs = () => {
     const minutes = Number(process.env.POOL_ESTIMATE_SETTLE_MINUTES);
@@ -86,15 +92,29 @@ var settleMs = () => {
  * to be told when the switches change, so the moment a pump starts is known
  **/
 export function stateChanged() {
-    const target = heating.targetBody(stateSource()) || null;
+    const state = stateSource();
+    const target = heating.targetBody(state) || null;
     if (targetSeen === undefined) {
         targetSeen = target;
-        return;
-    }
-    if (target !== targetSeen) {
+    } else if (target !== targetSeen) {
         targetSeen = target;
         targetSince = target ? Date.now() : null;
     }
+
+    // The estimate uses the active body's water temperature, ambient temperature, and which
+    // heat sources are enabled. Re-push it when any of those inputs change so live clients can
+    // replace their cached GET /heating response.
+    const inputs = JSON.stringify({
+        target,
+        temperature: target ? state.temperatures[target] : undefined,
+        ambient: state.ambient,
+        enabled: state.enabled,
+        heaterFiring: state.heaterFiring
+    });
+    if (estimateInputs !== undefined && inputs !== estimateInputs) {
+        notifyChanged();
+    }
+    estimateInputs = inputs;
 };
 
 var round = (value: any, places: any) => typeof value === 'number' ? Math.round(value * Math.pow(10, places)) / Math.pow(10, places) : null;
