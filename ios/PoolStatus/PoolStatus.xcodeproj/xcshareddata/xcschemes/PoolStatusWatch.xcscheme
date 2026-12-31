@@ -46,7 +46,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7C0A00000000000000000022"
             BuildableName = "PoolStatusWatch.app"
-            BlueprintName = "PoolStatusWatch"
             ReferencedContainer = "container:PoolStatus.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -63,7 +62,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7C0A00000000000000000022"
             BuildableName = "PoolStatusWatch.app"
-            BlueprintName = "PoolStatusWatch"
             ReferencedContainer = "container:PoolStatus.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

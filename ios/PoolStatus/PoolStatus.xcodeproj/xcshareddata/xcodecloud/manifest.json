@@ -1,0 +1,9 @@
+{
+  "id" : "5ee8c1b1-18e3-477d-ac06-1701fa4c924b",
+  "targets" : [
+    {
+      "id" : "770A0F88-3F9D-4EFD-A4DA-D220219302BD",
+      "name" : "PoolStatus"
+    }
+  ]
+}
